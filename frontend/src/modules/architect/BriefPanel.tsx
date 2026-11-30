@@ -353,7 +353,7 @@ export function BriefPanel({
   }
 
   return (
-    <section className="flex max-h-[50%] min-h-0 shrink-0 flex-col" aria-label={t('architect.brief.title')}>
+    <section className="flex min-h-0 flex-1 flex-col" aria-label={t('architect.brief.title')}>
       <div className="min-h-0 overflow-y-auto">
         <NetworkHead name={draft?.name ?? ''} description={draft?.description ?? ''} editable={editable} onSave={onSaveNetwork} />
         <div className="flex items-center gap-2 border-t px-3 pb-1 pt-2">

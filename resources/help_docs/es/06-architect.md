@@ -16,9 +16,11 @@ El arquitecto nunca arranca solo. En el módulo **Arquitecto** eliges proveedor,
 
 ## Ficha y borrador
 
-- **Red:** encima de la ficha pones tú el **nombre** y la **descripción** de la red, incluso antes de que haya un borrador. El arquitecto los respeta; al salir del campo se guarda, Esc descarta.
+- **Red:** encima de la ficha pones tú el **nombre** y la **descripción** de la red, incluso antes de que haya un borrador. El arquitecto los respeta; al salir del campo se guarda, Esc descarta. Si no pones nada, el arquitecto da a cada borrador un nombre y una breve descripción; sin ambos el borrador no es válido. Al leer una red, aparecen primero su nombre y su descripción.
 - **Ficha:** **objetivo** (con entrada y resultado), fuentes, local o nube, herramientas, límites, cada punto como entrada desplegable. El arquitecto la rellena en la conversación; con el lápiz cambias un campo (Ctrl+Intro guarda). Debajo, **Prompts** muestra los prompts de los agentes del borrador, con formato para leer.
 - **Borrador:** a la derecha como grafo. La insignia **válido** o **N errores** muestra la comprobación; al pulsarla se listan errores y avisos. El arquitecto corrige los errores; tras tres intentos fallidos te pregunta.
+- **Herramientas y servidores MCP:** el arquitecto conoce las herramientas integradas y los servidores configurados en **Ajustes → Servidores MCP**, con sus herramientas. Si varios caminos sirven para lo mismo, te pregunta antes, por ejemplo con Excel: el servidor MCP Excel escribe archivos .xlsx reales, el acceso a archivos solo texto como CSV. Un servidor desactivado hay que activarlo primero.
+- **Modelos:** el arquitecto pone el nombre exacto del modelo instalado, reconoce los modelos MoE y ajusta la longitud de contexto y el reparto entre GPU y memoria como el editor. Un modelo no instalado o que coincide con varios es un error del borrador.
 - **Guías:** lineal, orquestador, chat de conocimiento, triaje con router. El arquitecto lee la adecuada antes de diseñar.
 
 ## Cargar redes

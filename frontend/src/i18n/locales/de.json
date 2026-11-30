@@ -2706,6 +2706,7 @@
     "busy": "Der Architekt antwortet noch.",
     "empty": "Die Nachricht ist leer.",
     "split": "Breite von Chat und Entwurf ändern",
+    "briefResize": "Höhe von Steckbrief und Entwurf ändern",
     "catalogChanged": "Agentus wurde seit Beginn dieser Sitzung aktualisiert. Der Architekt prüft Felder neu, bevor er sie nutzt.",
     "model": {
       "provider": "Anbieter",
@@ -2866,6 +2867,8 @@
       "errors_one": "{{count}} Fehler",
       "errors_other": "{{count}} Fehler",
       "error": "Fehler im Entwurf",
+      "noName": "Das Netz braucht einen Namen.",
+      "noDescription": "Das Netz braucht eine Beschreibung: in ein, zwei Sätzen, was es tut.",
       "details": "{{label}} – Details anzeigen",
       "hints_one": "{{count}} Hinweis",
       "hints_other": "{{count}} Hinweise"

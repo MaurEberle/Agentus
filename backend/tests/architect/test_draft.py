@@ -28,6 +28,7 @@ def _validating(tmp_path) -> Lookup:
 
 TEAM = {
     "name": "Recherche-Team",
+    "description": "Ein Chef verteilt Recherchen an sein Team.",
     "nodes": [
         {"ref": "chat", "type": "chat_input", "data": {"placeholder": "Thema?"}},
         {"ref": "chef", "type": "orchestrator", "data": {"displayName": "Chef", "systemPrompt": "Leite das Team."}},
@@ -86,6 +87,7 @@ def test_validation_errors_come_back_with_the_ref(tmp_path) -> None:
 def test_router_links_name_their_branch(tmp_path) -> None:
     draft = {
         "name": "Triage",
+        "description": "Sortiert dringende Anfragen aus.",
         "nodes": [
             {"ref": "chat", "type": "chat_input"},
             {"ref": "sort", "type": "router", "data": {"branches": [{"name": "Dringend", "match": "firstLine", "pattern": "URGENT"}]}},
@@ -103,7 +105,7 @@ def test_router_links_name_their_branch(tmp_path) -> None:
     assert any("needs a branch name (Dringend) or 'default'" in p.text for p in missing.errors)
 
 
-def test_hints_for_missing_models_and_risky_tools(tmp_path) -> None:
+def test_missing_models_and_risky_tools(tmp_path) -> None:
     draft = {
         "name": "Lokal",
         "nodes": [
@@ -117,8 +119,9 @@ def test_hints_for_missing_models_and_risky_tools(tmp_path) -> None:
     }
     hints = " | ".join(p.text for p in compile_draft(draft, _validating(tmp_path)).hints)
     assert "tiny:1b cannot call tools" in hints and "unrestricted terminal" in hints
+    # A model that is not installed is an error now: the network could not run with it.
     draft["nodes"][2]["data"]["model"] = "missing:7b"
-    assert any("not installed" in p.text for p in compile_draft(draft, _validating(tmp_path)).hints)
+    assert any("not installed" in p.text for p in compile_draft(draft, _validating(tmp_path)).errors)
 
 
 def test_patch_upserts_removes_and_links() -> None:
@@ -147,3 +150,12 @@ def test_guide_skeletons_compile_without_shape_errors() -> None:
         for block in blocks:
             compiled = compile_draft(json.loads(block), Lookup())
             assert compiled.errors == [], (path.name, [p.text for p in compiled.errors])
+
+
+def test_every_draft_needs_a_name_and_a_description(tmp_path) -> None:
+    headless = {key: value for key, value in TEAM.items() if key not in ("name", "description")}
+    errors = compile_draft(headless, _validating(tmp_path)).errors
+    assert {p.key for p in errors} == {"architect.draft.noName", "architect.draft.noDescription"}
+    assert all("Set " in p.text for p in errors)  # the model learns what to set
+    blank = compile_draft({**TEAM, "name": "  ", "description": " "}, _validating(tmp_path)).errors
+    assert {p.key for p in blank} == {"architect.draft.noName", "architect.draft.noDescription"}

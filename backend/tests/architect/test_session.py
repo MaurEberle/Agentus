@@ -102,6 +102,7 @@ def test_idle_session_ends_but_keeps_its_chat(client, monkeypatch) -> None:
 
 DRAFT = {
     "name": "Kette",
+    "description": "Schreibt einen Text zum Thema aus dem Chat.",
     "nodes": [
         {"ref": "chat", "type": "chat_input"},
         {"ref": "writer", "type": "agent", "data": {"displayName": "Schreiber", "systemPrompt": "Schreibe."}},

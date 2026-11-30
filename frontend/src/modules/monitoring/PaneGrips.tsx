@@ -100,6 +100,56 @@ export function HeightGrip({
   );
 }
 
+/**
+ * A grip between two stacked panes in a ``[data-split-col]`` column; ``share`` is the upper
+ * pane's part of the column height. A drag starts from the height the pane really has, so a
+ * pane its CSS holds back does not jump.
+ */
+export function ShareHeightGrip({
+  label,
+  share,
+  onChange,
+  min,
+  max,
+}: {
+  label: string;
+  share: number;
+  onChange: (next: number) => void;
+  /** Range the caller clamps the share to, in percent (for assistive technology). */
+  min: number;
+  max: number;
+}) {
+  const origin = useRef({ y: 0, share: 0, height: 1 });
+  return (
+    <div
+      role="separator"
+      aria-orientation="horizontal"
+      aria-label={label}
+      aria-valuenow={Math.round(share * 100)}
+      aria-valuemin={min}
+      aria-valuemax={max}
+      className="flex h-3 shrink-0 cursor-row-resize touch-none items-center justify-center hover:bg-muted/50"
+      onPointerDown={(event) => {
+        const column = event.currentTarget.closest('[data-split-col]') ?? event.currentTarget.parentElement;
+        const height = Math.max(1, column?.clientHeight ?? 1);
+        const upper = event.currentTarget.previousElementSibling;
+        origin.current = {
+          y: event.clientY,
+          share: upper ? upper.getBoundingClientRect().height / height : share,
+          height,
+        };
+        startDrag(
+          event,
+          (ev) => onChange(origin.current.share + (ev.clientY - origin.current.y) / origin.current.height),
+          'row-resize',
+        );
+      }}
+    >
+      <span className="h-1 w-8 rounded-full bg-border" aria-hidden />
+    </div>
+  );
+}
+
 export function WidthGrip({
   label,
   share,

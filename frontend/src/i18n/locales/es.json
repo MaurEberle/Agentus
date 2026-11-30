@@ -2706,6 +2706,7 @@
     "busy": "El arquitecto todavía está respondiendo.",
     "empty": "El mensaje está vacío.",
     "split": "Cambiar el ancho del chat y del borrador",
+    "briefResize": "Cambiar la altura de la ficha y del borrador",
     "catalogChanged": "Agentus se actualizó desde que empezó esta sesión. El arquitecto vuelve a comprobar los campos antes de usarlos.",
     "model": {
       "provider": "Proveedor",
@@ -2866,6 +2867,8 @@
       "errors_one": "{{count}} error",
       "errors_other": "{{count}} errores",
       "error": "Error en el borrador",
+      "noName": "La red necesita un nombre.",
+      "noDescription": "La red necesita una descripción: en una o dos frases, qué hace.",
       "details": "{{label}}: ver detalles",
       "hints_one": "{{count}} aviso",
       "hints_other": "{{count}} avisos"

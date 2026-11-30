@@ -23,6 +23,7 @@ chat ─▶ classifier ─▶ router ─┬─ branch "bug" ──▶ bug agent 
 ```json
 {
   "name": "Support triage",
+  "description": "Sorts a support request into bug, question or other and hands it to the agent for that case.",
   "nodes": [
     {"ref": "chat", "type": "chat_input", "data": {"placeholder": "Describe your request"}},
     {"ref": "classifier", "type": "agent", "data": {"displayName": "Classifier", "systemPrompt": "…"}},

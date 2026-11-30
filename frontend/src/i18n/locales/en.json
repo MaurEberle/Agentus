@@ -2706,6 +2706,7 @@
     "busy": "The architect is still answering.",
     "empty": "The message is empty.",
     "split": "Resize chat and draft",
+    "briefResize": "Resize brief and draft",
     "catalogChanged": "Agentus was updated since this session began. The architect checks fields again before using them.",
     "model": {
       "provider": "Provider",
@@ -2866,6 +2867,8 @@
       "errors_one": "{{count}} error",
       "errors_other": "{{count}} errors",
       "error": "Error in the draft",
+      "noName": "The network needs a name.",
+      "noDescription": "The network needs a description: one or two sentences on what it does.",
       "details": "{{label}} – show details",
       "hints_one": "{{count}} hint",
       "hints_other": "{{count}} hints"

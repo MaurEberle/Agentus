@@ -44,8 +44,8 @@ import { ProposalCard } from '@/modules/architect/ProposalCard';
 import { ModelBar } from '@/modules/architect/ModelBar';
 import { SessionList } from '@/modules/architect/SessionList';
 import { StartDialog } from '@/modules/architect/StartDialog';
-import { SESSIONS_WIDTH, useArchitectUi, type ModelPick } from '@/modules/architect/store';
-import { WidthGrip } from '@/modules/monitoring/PaneGrips';
+import { BRIEF_SHARE, SESSIONS_WIDTH, useArchitectUi, type ModelPick } from '@/modules/architect/store';
+import { ShareHeightGrip, WidthGrip } from '@/modules/monitoring/PaneGrips';
 
 type Refusal = { refused: StartRefused; pick: ModelPick; sessionId: string };
 
@@ -59,6 +59,8 @@ export function ArchitectPage() {
   const setShare = useArchitectUi((state) => state.setShare);
   const sessionsWidth = useArchitectUi((state) => state.sessionsWidth);
   const setSessionsWidth = useArchitectUi((state) => state.setSessionsWidth);
+  const briefShare = useArchitectUi((state) => state.briefShare);
+  const setBriefShare = useArchitectUi((state) => state.setBriefShare);
   const pageRef = useRef<HTMLDivElement>(null);
   const [pageWidth, setPageWidth] = useState(1200);
 
@@ -353,14 +355,27 @@ export function ArchitectPage() {
             />
           </div>
           <WidthGrip label={t('architect.split')} share={share} onChange={setShare} />
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col border-l">
-            <BriefPanel
-              key={selectedId ?? 'new'}
-              brief={state?.brief ?? {}}
-              draft={state?.draft ?? null}
-              editable={!sending && workBusy === null}
-              onSave={saveBrief}
-              onSaveNetwork={saveNetwork}
+          <div data-split-col className="flex min-h-0 min-w-0 flex-1 flex-col border-l">
+            {/* The grip below sets the share; the draft keeps room for its header and graph. */}
+            <div
+              className="flex min-h-0 shrink-0 flex-col"
+              style={{ height: `clamp(6rem, ${(briefShare * 100).toFixed(1)}%, calc(100% - 22rem))` }}
+            >
+              <BriefPanel
+                key={selectedId ?? 'new'}
+                brief={state?.brief ?? {}}
+                draft={state?.draft ?? null}
+                editable={!sending && workBusy === null}
+                onSave={saveBrief}
+                onSaveNetwork={saveNetwork}
+              />
+            </div>
+            <ShareHeightGrip
+              label={t('architect.briefResize')}
+              share={briefShare}
+              min={Math.round(BRIEF_SHARE.min * 100)}
+              max={Math.round(BRIEF_SHARE.max * 100)}
+              onChange={setBriefShare}
             />
             <DraftPanel
               state={state}

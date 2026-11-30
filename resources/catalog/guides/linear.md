@@ -24,6 +24,7 @@ chat ─▶ agent A ─▶ agent B ─▶ … ─▶ end
 ```json
 {
   "name": "Summary and translation",
+  "description": "Summarizes a pasted text, then translates the summary; the chat shows the translation.",
   "nodes": [
     {"ref": "chat", "type": "chat_input", "data": {"placeholder": "Paste the text"}},
     {"ref": "summarizer", "type": "agent", "data": {"displayName": "Summarizer", "systemPrompt": "…"}},

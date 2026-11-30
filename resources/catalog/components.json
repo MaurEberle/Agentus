@@ -63,6 +63,7 @@
         { "key": "displayName", "type": "string", "initial": "", "description": "Label in the editor." },
         { "key": "provider", "type": "enum", "values": ["ollama", "xai", "openai", "anthropic", "gemini", "openai_compat"], "initial": "ollama", "required": true, "description": "Model provider. Ollama runs locally; the others are cloud services or your own OpenAI-compatible server." },
         { "key": "model", "type": "string", "initial": "", "required": true, "description": "Model name as the provider lists it (Ollama: an installed tag such as qwen3:14b or hf.co/owner/repo:Q4_K_M)." },
+        { "key": "modelKind", "type": "enum", "values": ["dense", "moe"], "advanced": true, "description": "Ollama: dense model or mixture of experts (MoE), taken from the installed model. The editor and the architect set it; MoE models also get gpuPlacement." },
         { "key": "baseUrl", "type": "string", "description": "Address of an OpenAI-compatible server (provider openai_compat)." },
         { "key": "credentialId", "type": "string", "description": "Credential from Settings for cloud providers. Required for xai, openai, anthropic and gemini." },
         { "key": "temperature", "type": "number", "min": 0, "max": 2, "description": "Sampling temperature; Anthropic allows 0 to 1. Unset: provider default." },
@@ -82,7 +83,7 @@
         "Connects only to the llm input of an agent or the orchestrator."
       ],
       "tips": [
-        "Leave the advanced GPU fields unset; the editor fits them to the card.",
+        "Leave the advanced GPU fields unset; writing the draft fits them to the card the way the editor does.",
         "Agents with tools need a model that supports tool calling (Ollama capability \"tools\")."
       ]
     },

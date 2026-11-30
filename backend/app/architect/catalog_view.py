@@ -17,27 +17,96 @@ log = logging.getLogger("agentus.architect")
 
 GUIDES = ("linear", "orchestrator", "knowledge", "router")
 
+# What a server from each recipe is for, so the architect can weigh it against the built-in tools.
+RECIPE_PURPOSE = {
+    "excel": "Excel workbooks (.xlsx): list sheets, read ranges, write cells, create tables, copy sheets, format ranges. "
+    "The only way to produce real Excel files; the built-in file_access tool writes plain text such as CSV.",
+    "git": "Git in its root folder: status, diff, log, branches, commits. Alternative: terminal with git in restricted mode.",
+    "github": "GitHub: repositories, issues, pull requests, code search (token from Settings).",
+    "gitlab": "GitLab: projects, issues, merge requests (token from Settings).",
+    "playwright": "A real browser: open pages, click, fill forms, read rendered pages, screenshots. "
+    "For plain page fetches the built-in http and web_search tools are lighter.",
+    "postgres": "PostgreSQL: inspect schemas and run SQL queries.",
+    "atlassian": "Jira and Confluence: issues, pages, search.",
+    "azure": "Azure resources and services.",
+    "context7": "Current documentation of libraries and frameworks, for coding agents.",
+    "linear": "Linear: issues, projects, comments.",
+    "notion": "Notion pages and databases.",
+    "sentry": "Sentry: errors, issues, events.",
+    "slack": "Slack: channels, messages, users.",
+}
+
+
+def _short(text: object, limit: int = 140) -> str | None:
+    value = " ".join(str(text or "").split())
+    if not value:
+        return None
+    return value if len(value) <= limit else value[: limit - 1].rstrip() + "…"
+
 
 def mcp_servers() -> list[dict[str, Any]]:
-    """Configured MCP servers: id, name, enabled, status, tools. Empty when MCP is missing."""
+    """Configured MCP servers: id, name, enabled, status, recipe, purpose, root folder, tools.
+
+    Tools carry their description once the server has run; before that the recipe's names.
+    Empty when MCP is missing.
+    """
     try:
+        from app.db.settings import list_mcp_servers
+        from app.mcp.recipe_loader import load_recipes
         from app.mcp.service import list_servers
 
         servers = list_servers()
+        rows = {str(row.get("id")): row for row in list_mcp_servers()}
+        recipes = {recipe.id: recipe for recipe in load_recipes()}
     except Exception:
         log.debug("mcp servers unavailable", exc_info=True)
         return []
-    return [
-        {
-            "id": item.id,
-            "name": item.name,
-            "enabled": item.enabled,
-            "status": item.status,
-            "recipe": item.recipe_id,
-            "tools": list(item.tool_names or []),
-        }
-        for item in servers
-    ]
+    out = []
+    for item in servers:
+        cached = rows.get(item.id, {}).get("cached_tools") or []
+        tools = [
+            {key: value for key, value in (("name", str(tool["name"])), ("description", _short(tool.get("description")))) if value}
+            for tool in cached
+            if isinstance(tool, dict) and tool.get("name")
+        ] or [{"name": name} for name in item.tool_names or []]
+        recipe = recipes.get(item.recipe_id or "")
+        out.append(
+            {
+                "id": item.id,
+                "name": item.name,
+                "enabled": item.enabled,
+                "status": item.status,
+                "recipe": item.recipe_id,
+                "purpose": RECIPE_PURPOSE.get(item.recipe_id or ""),
+                "needsRootPath": bool(recipe and recipe.needs_root and recipe.root_on_node),
+                "tools": tools,
+            }
+        )
+    return out
+
+
+def mcp_overview_lines(servers: list[dict[str, Any]] | None = None) -> list[str]:
+    """One line per MCP server for the system prompt: what it does, whether it can be used, its tools."""
+    servers = mcp_servers() if servers is None else servers
+    if not servers:
+        return ["- none set up. The user can add servers (Excel, Git, GitHub, a browser, databases …) under Settings → MCP servers."]
+    lines = []
+    for server in servers:
+        if not server["enabled"]:
+            state = "disabled; the user must enable it under Settings → MCP servers before a network can use it"
+        elif server.get("status") in {"error", "runtime_missing"}:
+            state = f"enabled, status {server['status']}"
+        else:
+            state = "enabled"
+        parts = [f"- {server['name']} ({state})."]
+        if server.get("purpose"):
+            parts.append(str(server["purpose"]))
+        if server.get("needsRootPath"):
+            parts.append("Its mcp node needs data.rootPath (a folder).")
+        names = ", ".join(tool["name"] for tool in server["tools"][:20])
+        parts.append(f"Tools: {names}." if names else "Tools: not listed yet.")
+        lines.append(" ".join(parts))
+    return lines
 
 
 def live_catalog() -> dict[str, Any]:
@@ -98,7 +167,12 @@ def describe(name: str) -> dict[str, Any] | None:
         None,
     )
     if server is not None:
-        return {"mcpServer": server, "note": "An mcp node with data.mcpServer set to this name."}
+        note = "An mcp node with data.mcpServer set to this name and data.mcpToolNames set to the tools the agent needs."
+        if server.get("needsRootPath"):
+            note += " It needs data.rootPath, an existing folder."
+        if not server.get("enabled"):
+            note += " The server is disabled: the user must enable it under Settings → MCP servers first."
+        return {"mcpServer": server, "note": note}
     return None
 
 

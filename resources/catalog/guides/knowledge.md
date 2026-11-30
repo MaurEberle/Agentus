@@ -23,6 +23,7 @@ chat ─▶ answerer ─▶ end
 ```json
 {
   "name": "Manual questions",
+  "description": "Answers questions about the manual from its indexed pages and names the passages it used.",
   "nodes": [
     {"ref": "chat", "type": "chat_input", "data": {"placeholder": "Ask about the manual"}},
     {"ref": "answerer", "type": "agent", "data": {"displayName": "Answerer", "systemPrompt": "…"}},

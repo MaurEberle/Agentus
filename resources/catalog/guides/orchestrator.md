@@ -25,6 +25,7 @@ llm ─▶ orchestrator, llm ─▶ agents; tools ─▶ the agents (and the chi
 ```json
 {
   "name": "Coding team",
+  "description": "A chief plans the task and hands it to a coder, who writes the code, and a tester, who runs and checks it.",
   "nodes": [
     {"ref": "chat", "type": "chat_input", "data": {"placeholder": "What should be built?"}},
     {"ref": "chief", "type": "orchestrator", "data": {"displayName": "Chief", "systemPrompt": "…"}},

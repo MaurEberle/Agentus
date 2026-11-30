@@ -63,6 +63,8 @@ export type LlmNodeData = {
   displayName?: string;
   provider: LlmProvider;
   model: string;
+  /** Ollama: dense model or mixture of experts; the inspector sets it from the installed model. */
+  modelKind?: 'dense' | 'moe';
   baseUrl?: string;
   credentialId?: string;
   temperature?: number;

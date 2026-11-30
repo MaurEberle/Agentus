@@ -16,9 +16,11 @@ The architect never starts by itself. In the **Architect** module, pick provider
 
 ## Brief and draft
 
-- **Network:** above the brief you set the network's **name** and **description** yourself, even before there is a draft. The architect keeps them; leaving the field saves, Esc discards.
+- **Network:** above the brief you set the network's **name** and **description** yourself, even before there is a draft. The architect keeps them; leaving the field saves, Esc discards. If you set nothing, the architect gives every draft a name and a short description itself; without both the draft is not valid. When you read a network in, its own name and description are filled in first.
 - **Brief:** **goal** (with input and result), sources, local or cloud, tools, constraints, each an entry of its own to expand. The architect fills it in during the conversation; the pencil lets you edit a field (Ctrl+Enter saves). Below, **Prompts** shows the agents' prompts from the draft, formatted for reading.
 - **Draft:** shown on the right as a graph. The badge **valid** or **N errors** shows the check; clicking it lists errors and hints. The architect fixes errors itself; after three failed tries it asks you.
+- **Tools and MCP servers:** the architect knows the built-in tools and the servers set up under **Settings → MCP servers**, with their tools. When several ways can do the same, it asks you first, for example for Excel: the Excel MCP server writes real .xlsx files, file access only plain text such as CSV. A server that is switched off has to be switched on first.
+- **Models:** the architect enters the exact name of the installed model, recognizes MoE models and sets the context length and the split between GPU and system memory the way the editor does. A model that is not installed or matches several is an error in the draft.
 - **Building guides:** linear, orchestrator, knowledge chat, router triage. The architect reads the matching one before drafting.
 
 ## Reading networks in

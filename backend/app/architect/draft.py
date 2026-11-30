@@ -18,6 +18,8 @@ from typing import Any
 
 from app.common.components import error_texts, node_spec, node_types
 from app.architect.layout import FLOW_TYPES, SUPPORT_TYPES, layout
+from app.architect.llm_setup import resolve_installed
+from app.runtime.ollama import tag_key
 
 DRAFT_KEYS = ("name", "description", "tags", "nodes", "links")
 # Names the model may use instead of ids; resolved to the id field.
@@ -425,8 +427,16 @@ def compile_draft(
 def check(document: dict[str, Any], lookup: Lookup, refs: dict[str, str]) -> list[Problem]:
     """Validation errors of the document plus the architect's hints."""
     problems: list[Problem] = []
-    if not document.get("name"):
-        problems.append(Problem("The network needs a name."))
+    # Every draft names itself and says what it does; a network read in brings both along.
+    if not str(document.get("name") or "").strip():
+        problems.append(Problem("The network needs a name: short, saying what it does. Set name.", key="architect.draft.noName"))
+    if not str(document.get("description") or "").strip():
+        problems.append(
+            Problem(
+                "The network needs a description: one or two sentences on what it does, with what input and output. Set description.",
+                key="architect.draft.noDescription",
+            )
+        )
     texts = error_texts()
     if lookup.validate is not None:
         for node_id, key in lookup.validate(document):
@@ -440,9 +450,23 @@ def check(document: dict[str, Any], lookup: Lookup, refs: dict[str, str]) -> lis
         ref = refs.get(node["id"])
         if node["type"] == "llm" and data.get("provider", "ollama") == "ollama" and lookup.installed is not None:
             model = str(data.get("model") or "").strip()
-            info = lookup.installed.get(model.lower().removesuffix(":latest")) if model else None
+            info = lookup.installed.get(tag_key(model)) if model else None
             if model and info is None:
-                problems.append(Problem(f"'{ref}': model {model} is not installed.", ref=ref, severity="hint"))
+                # Writing the draft already took a single clear match; what is left names nothing or several.
+                _, candidates = resolve_installed(model, lookup.installed)
+                if candidates:
+                    names = ", ".join(str(item["name"]) for item in candidates[:6])
+                    problems.append(Problem(f"'{ref}': model '{model}' fits several installed models ({names}); use the exact tag.", ref=ref))
+                else:
+                    problems.append(
+                        Problem(
+                            f"'{ref}': model '{model}' is not installed. Use an exact tag from list_models, "
+                            "or tell the user to install it first (Models → Hugging Face).",
+                            ref=ref,
+                        )
+                    )
+            elif info is not None and info.get("embedding"):
+                problems.append(Problem(f"'{ref}': {model} is an embedding model and cannot chat; pick a chat model.", ref=ref))
             elif info is not None and not info.get("tools"):
                 users = [
                     edge["target"]

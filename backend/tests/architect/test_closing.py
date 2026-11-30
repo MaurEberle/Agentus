@@ -18,6 +18,7 @@ from app.settings.service import patch_settings
 
 DRAFT = {
     "name": "Kette",
+    "description": "Schreibt einen Text zum Thema aus dem Chat.",
     "nodes": [
         {"ref": "chat", "type": "chat_input", "data": {"placeholder": "Worum geht es?"}},
         {"ref": "writer", "type": "agent", "data": {"displayName": "Schreiber", "systemPrompt": "Schreibe."}},
@@ -248,3 +249,25 @@ def test_name_and_description_are_set_by_the_user_and_kept_by_the_architect(clie
     client.patch(f"/api/architect/sessions/{empty.id}", json={"network": {"name": "x"}})
     cleared = client.patch(f"/api/architect/sessions/{empty.id}", json={"network": {"name": "", "description": ""}}).json()
     assert cleared["draft"] is None
+
+
+def test_a_network_read_in_brings_its_name_and_description(client, monkeypatch) -> None:
+    _installed(monkeypatch)
+    stored = _network(client)
+    row = sessions.create("ollama", "qwen3:14b", None)
+    # A head typed into the empty chat gives way to the network's own.
+    client.patch(f"/api/architect/sessions/{row.id}", json={"network": {"name": "Entwurf", "description": "Vorläufig."}})
+    for purpose in ("change", "template"):
+        detail = client.post(_url(row.id, "load"), json={"networkId": stored["id"], "purpose": purpose}).json()
+        assert (detail["draft"]["name"], detail["draft"]["description"]) == (stored["name"], stored["description"])
+        assert detail["check"]["ok"] is True, detail["check"]
+    # The architect's draft_set without a head keeps the network's.
+    _tool(row.id, "draft_set", {"draft": {key: value for key, value in DRAFT.items() if key not in ("name", "description")}})
+    kept = store.get_session(row.id).draft
+    assert (kept["name"], kept["description"]) == (stored["name"], stored["description"])
+
+    # A network stored without a description is read in with the error that asks for one.
+    bare = _network(client, {**DRAFT, "name": "Ohne Text", "description": ""})
+    detail = client.post(_url(row.id, "load"), json={"networkId": bare["id"], "purpose": "change"}).json()
+    assert [item.get("key") for item in detail["check"]["errors"]] == ["architect.draft.noDescription"]
+    assert _tool(row.id, "draft_patch", {"description": "Schreibt einen Text."}).ok

@@ -16,9 +16,11 @@ Der Architekt startet nie von selbst. Im Modul **Architekt** wählst du Anbieter
 
 ## Steckbrief und Entwurf
 
-- **Netz:** Über dem Steckbrief setzt du **Name** und **Beschreibung** des Netzes selbst, auch bevor es einen Entwurf gibt. Der Architekt übernimmt sie; gespeichert wird beim Verlassen des Feldes, Esc verwirft.
+- **Netz:** Über dem Steckbrief setzt du **Name** und **Beschreibung** des Netzes selbst, auch bevor es einen Entwurf gibt. Der Architekt übernimmt sie; gespeichert wird beim Verlassen des Feldes, Esc verwirft. Setzt du nichts, gibt der Architekt jedem Entwurf selbst einen Namen und eine kurze Beschreibung; ohne beides ist der Entwurf nicht gültig. Liest du ein Netz ein, stehen dort zunächst dessen Name und Beschreibung.
 - **Steckbrief:** **Ziel** (mit Eingabe und Ergebnis), Quellen, lokal oder Cloud, Werkzeuge, Rahmen, jeder Punkt als eigener Eintrag zum Aufklappen. Der Architekt füllt ihn im Gespräch; mit dem Stift änderst du ein Feld selbst (Strg+Enter speichert). Darunter stehen unter **Prompts** die Prompts der Agenten aus dem Entwurf, formatiert zum Lesen.
 - **Entwurf:** rechts als Graph. Das Abzeichen **gültig** oder **N Fehler** zeigt die Prüfung; ein Klick darauf listet Fehler und Hinweise. Fehler korrigiert der Architekt selbst; nach drei vergeblichen Versuchen fragt er dich.
+- **Werkzeuge und MCP-Server:** Der Architekt kennt die eingebauten Werkzeuge und die unter **Einstellungen → MCP-Server** eingerichteten Server mit ihren Werkzeugen. Können mehrere Wege dasselbe, fragt er dich vorher, etwa bei Excel: Der MCP-Server Excel schreibt echte .xlsx-Dateien, der Dateizugriff nur Text wie CSV. Einen ausgeschalteten Server musst du erst einschalten.
+- **Modelle:** Der Architekt trägt den genauen Namen des installierten Modells ein, erkennt MoE-Modelle und stellt Kontextlänge und die Verteilung auf GPU und Arbeitsspeicher so ein wie der Editor. Ein Modell, das nicht installiert ist oder auf mehrere passt, ist ein Fehler im Entwurf.
 - **Bauanleitungen:** linear, Orchestrator, Wissens-Chat, Router-Triage. Der Architekt liest die passende, bevor er entwirft.
 
 ## Netze einlesen

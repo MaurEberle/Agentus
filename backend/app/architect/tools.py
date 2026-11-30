@@ -6,6 +6,7 @@ network; creating and changing go through the closing dialog the user confirms (
 
 from __future__ import annotations
 
+import copy
 import json
 import logging
 from collections.abc import Callable
@@ -14,6 +15,7 @@ from typing import Any
 
 from app.architect import catalog_view
 from app.architect.draft import Lookup, compile_draft, normalize, patch, report
+from app.architect.llm_setup import setup_llm_nodes
 from app.db.architect import ArchitectSessionRow
 
 log = logging.getLogger("agentus.architect")
@@ -81,8 +83,16 @@ def _set_brief(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
 
 
 def _list_components(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
+    # The servers with purpose and tool names; describe_component gives the tool descriptions.
     servers = [
-        {"name": item["name"], "enabled": item["enabled"], "tools": len(item["tools"])}
+        {
+            "name": item["name"],
+            "enabled": item["enabled"],
+            "status": item["status"],
+            "purpose": item.get("purpose"),
+            "needsRootPath": item.get("needsRootPath"),
+            "tools": [tool["name"] for tool in item["tools"]],
+        }
         for item in catalog_view.mcp_servers()
     ]
     return ToolResult(
@@ -251,13 +261,25 @@ def compile_for(session: ArchitectSessionRow, lookup: Lookup, draft: dict[str, A
 
 
 def apply_draft(ctx: ToolContext, draft: dict[str, Any]) -> dict[str, Any]:
-    """Store the draft in the session and return the check for the model."""
-    compiled = compile_for(ctx.session, ctx.lookup(), draft)
+    """Store the draft in the session and return the check for the model.
+
+    Ollama LLM nodes are set up first, the way the editor sets them (exact tag, dense or MoE,
+    context, MoE placement); ``modelSetup`` tells the model what was filled in.
+    """
+    lookup = ctx.lookup()
+    notes: list[str] = []
+    if isinstance(draft, dict):
+        draft = copy.deepcopy(draft)
+        notes = setup_llm_nodes(draft, lookup.installed, ctx.session.draft, read_in=bool(ctx.session.source))
+    compiled = compile_for(ctx.session, lookup, draft)
     clean, _ = normalize(draft)
     ctx.session.draft = clean
     ctx.session.ids = {ref: node_id for ref, node_id in compiled.ids.items() if any(n["ref"] == ref for n in clean["nodes"])}
     ctx.changed.add("draft")
-    return report(compiled)
+    result = report(compiled)
+    if notes:
+        result["modelSetup"] = notes
+    return result
 
 
 def _draft_set(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
@@ -338,19 +360,22 @@ def base_tools() -> list[ArchitectTool]:
         ),
         ArchitectTool(
             "draft_set",
-            "Replace the whole draft. Returns ok, errors and hints of the check; fix errors with draft_patch.",
+            "Replace the whole draft, always with name and description. Returns ok, errors and hints of the check; fix errors with draft_patch.",
             _object(
                 {
                     "draft": {
                         "type": "object",
                         "properties": {
-                            "name": {"type": "string"},
-                            "description": {"type": "string"},
+                            "name": {"type": "string", "description": "Short name of the network, saying what it does."},
+                            "description": {
+                                "type": "string",
+                                "description": "One or two sentences: what the network does, with what input and output.",
+                            },
                             "tags": {"type": "array", "items": {"type": "string"}},
                             "nodes": {"type": "array", "items": _NODE_SCHEMA},
                             "links": {"type": "array", "items": _LINK_SCHEMA},
                         },
-                        "required": ["name", "nodes", "links"],
+                        "required": ["name", "description", "nodes", "links"],
                     }
                 },
                 ["draft"],
@@ -413,7 +438,21 @@ def app_lookup() -> Lookup:
     from app.runtime.ollama import tag_key
 
     installed = list_installed()
-    models = None if installed.message_key else {tag_key(item.name): {"tools": item.tools} for item in installed.items}
+    # What setting up an LLM node needs: the exact tag, tools, dense or MoE, context, not an embedder.
+    models = (
+        None
+        if installed.message_key
+        else {
+            tag_key(item.name): {
+                "name": item.name,
+                "tools": item.tools,
+                "moe": item.kind == "moe" or (item.expert_count or 0) > 1,
+                "context": item.context_length,
+                "embedding": item.kind == "embedding",
+            }
+            for item in installed.items
+        }
+    )
 
     def validate(document: dict[str, Any]) -> list[tuple[str | None, str]]:
         doc = AgentNetworkDocument.model_validate(document)
