@@ -7,10 +7,10 @@ import httpx
 
 from app.common.http import client
 from app.common.secrets import mask_obj
+from app.common.types import SEARCH_PROVIDERS
 from app.tools.models import ExecuteResult
 from app.tools.sandbox import tool_fail
 
-SEARCH_PROVIDERS = ("brave", "tavily", "exa", "searxng")
 _BRAVE = "https://api.search.brave.com/res/v1/web/search"
 _TAVILY = "https://api.tavily.com/search"
 _EXA = "https://api.exa.ai/search"
@@ -35,7 +35,7 @@ def _provider(config: dict[str, Any] | None) -> str:
     return name if name in SEARCH_PROVIDERS else ""
 
 
-def _base_url(config: dict[str, Any] | None) -> str:
+def search_base_url(config: dict[str, Any] | None) -> str:
     text = str((config or {}).get("searchBaseUrl") or "").strip().rstrip("/")
     parsed = urlparse(text)
     if parsed.scheme in {"http", "https"} and parsed.netloc:
@@ -114,7 +114,7 @@ def run(
     provider = _provider(config)
     if not provider:
         return _fail("tools.webSearch.unknownProvider")
-    base = _base_url(config)
+    base = search_base_url(config)
     if provider == "searxng":
         if not base:
             return _fail("tools.webSearch.missingBaseUrl")

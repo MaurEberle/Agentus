@@ -21,6 +21,7 @@ Der Architekt startet nie von selbst. Im Modul **Architekt** wählst du Anbieter
 - **Entwurf:** rechts als Graph. Das Abzeichen **gültig** oder **N Fehler** zeigt die Prüfung; ein Klick darauf listet Fehler und Hinweise. Fehler korrigiert der Architekt selbst; nach drei vergeblichen Versuchen fragt er dich.
 - **Werkzeuge und MCP-Server:** Der Architekt kennt die eingebauten Werkzeuge und die unter **Einstellungen → MCP-Server** eingerichteten Server mit ihren Werkzeugen. Können mehrere Wege dasselbe, fragt er dich vorher, etwa bei Excel: Der MCP-Server Excel schreibt echte .xlsx-Dateien, der Dateizugriff nur Text wie CSV. Einen ausgeschalteten Server musst du erst einschalten.
 - **Modelle:** Der Architekt trägt den genauen Namen des installierten Modells ein, erkennt MoE-Modelle und stellt Kontextlänge und die Verteilung auf GPU und Arbeitsspeicher so ein wie der Editor. Ein Modell, das nicht installiert ist oder auf mehrere passt, ist ein Fehler im Entwurf.
+- **Zugänge:** Der Architekt kennt die Zugänge unter **Einstellungen → Zugänge**, nur mit Name und Art. Passt genau einer, trägt er ihn selbst ein. Er fragt nur bei einer echten Wahl: mehrere passende Zugänge, oder lokales und Cloud-Modell kämen beide in Frage. Fehlt ein Zugang, sagt er, welchen du anlegen musst, oder schlägt eine Lösung ohne vor (lokales Modell, SearXNG).
 - **Bauanleitungen:** linear, Orchestrator, Wissens-Chat, Router-Triage. Der Architekt liest die passende, bevor er entwirft.
 
 ## Netze einlesen

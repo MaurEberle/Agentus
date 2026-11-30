@@ -1475,6 +1475,10 @@
       "knowledgeTopK": "topK must be a whole number from 1 to 20.",
       "knowledgeScore": "The score threshold must be between 0 and 1.",
       "httpCredentialUrl": "HTTP with a credential needs a full URL (http/https). The credential is only sent to that address.",
+      "webSearchProvider": "Unknown search service. Brave, Tavily, Exa and SearXNG are supported.",
+      "webSearchCredential": "Web search with Brave, Tavily or Exa needs a credential of that service.",
+      "webSearchBaseUrl": "Web search with SearXNG needs the address of the instance (http/https).",
+      "credentialKind": "This credential does not fit the service. Choose a credential of the same kind.",
       "zipRoot": "ZIP needs a folder that is not a drive root.",
       "fileAccessRootMissing": "The file access folder does not exist. Create it or choose another one.",
       "terminalRootMissing": "The terminal's working folder does not exist. Create it or choose another one.",
@@ -2878,7 +2882,8 @@
       "new": "New",
       "empty": "No session yet.",
       "untitled": "New session",
-      "export": "Markdown",
+      "export": "Export as Markdown",
+      "deleteLabel": "Delete session",
       "delete": "Delete",
       "deleteTitle": "Delete session?",
       "deleteBody": "Chat, brief and draft of this session are deleted. Networks it created stay.",
@@ -2903,7 +2908,6 @@
       }
     },
     "settings": "Architect settings",
-    "settingsShort": "Settings",
     "network": {
       "title": "Network",
       "name": "Network name",

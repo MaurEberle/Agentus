@@ -63,6 +63,7 @@ export function SessionList({
   width,
   onSelect,
   onNew,
+  newDisabled = false,
   onDelete,
   onExport,
 }: {
@@ -75,6 +76,8 @@ export function SessionList({
   width: number;
   onSelect: (id: string) => void;
   onNew: () => void;
+  /** While the architect answers, a session starts or stops or a network is read in, "Neu" would be lost. */
+  newDisabled?: boolean;
   onDelete: (id: string) => void;
   onExport: (id: string) => void;
 }) {
@@ -83,7 +86,7 @@ export function SessionList({
     <aside className="flex min-h-0 shrink-0 flex-col border-r" style={{ width }}>
       <div className="flex items-center justify-between gap-2 border-b px-3 py-2">
         <h2 className="truncate text-sm font-semibold">{t('architect.sessions.title')}</h2>
-        <Button type="button" size="sm" variant="outline" onClick={onNew}>
+        <Button type="button" size="sm" variant="outline" disabled={newDisabled} onClick={onNew}>
           <Plus className="size-4" aria-hidden />
           {t('architect.sessions.new')}
         </Button>
@@ -121,20 +124,28 @@ export function SessionList({
               </TooltipContent>
             </Tooltip>
             {item.id === selectedId ? (
-              <div className="flex flex-wrap gap-1 px-2 pb-2">
-                <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => onExport(item.id)}>
+              <div className="flex gap-1 px-2 pb-2">
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="size-7"
+                  aria-label={t('architect.sessions.export')}
+                  title={t('architect.sessions.export')}
+                  onClick={() => onExport(item.id)}
+                >
                   <Download className="size-3.5" aria-hidden />
-                  {t('architect.sessions.export')}
                 </Button>
                 <Button
                   type="button"
-                  size="sm"
+                  size="icon"
                   variant="ghost"
-                  className="h-7 px-2 text-xs text-destructive hover:text-destructive"
+                  className="size-7 text-destructive hover:text-destructive"
+                  aria-label={t('architect.sessions.deleteLabel')}
+                  title={t('architect.sessions.deleteLabel')}
                   onClick={() => onDelete(item.id)}
                 >
                   <Trash2 className="size-3.5" aria-hidden />
-                  {t('architect.sessions.delete')}
                 </Button>
               </div>
             ) : null}

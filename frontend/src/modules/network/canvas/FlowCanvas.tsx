@@ -22,6 +22,7 @@ import { useTranslation } from 'react-i18next';
 import { bindChannelHandle, connectionAllowed, type PortContext } from '@/modules/network/schema/ports';
 import { createNode } from '@/modules/network/schema/defaults';
 import { issuesForNode, validateDocument } from '@/modules/network/validation/validate';
+import { useEditorCredentialsQuery } from '@/modules/network/api';
 import { useMcpRecipesQuery, useMcpServersQuery } from '@/modules/settings/api';
 import type { GraphEdge, NodeType } from '@/modules/network/model/document';
 import { newId } from '@/modules/network/model/document';
@@ -57,6 +58,7 @@ export function FlowCanvas({
   const panePointer = useRef<{ x: number; y: number } | null>(null);
   const mcp = useMcpServersQuery();
   const mcpRecipes = useMcpRecipesQuery();
+  const credentials = useEditorCredentialsQuery();
 
   const issues = useMemo(
     () =>
@@ -64,10 +66,11 @@ export function FlowCanvas({
         mcpServers: mcp.data?.items,
         mcpRecipes: mcpRecipes.data?.items,
         mcpReady: !mcp.isLoading,
+        credentials: credentials.data?.items,
       }),
     // Positions/viewport are ignored; structure and name drive validation.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- document fields listed
-    [document.nodes, document.edges, document.name, mcp.data, mcp.isLoading, mcpRecipes.data],
+    [document.nodes, document.edges, document.name, mcp.data, mcp.isLoading, mcpRecipes.data, credentials.data],
   );
   const graphSig = useMemo(
     () =>

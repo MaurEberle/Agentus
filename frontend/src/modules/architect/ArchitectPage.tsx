@@ -322,6 +322,7 @@ export function ArchitectPage() {
         }}
         fresh={fresh}
         onNew={newChat}
+        newDisabled={sending || busy || workBusy !== null}
         onDelete={setConfirmDelete}
         onExport={(id) => void exportMarkdown(id)}
       />

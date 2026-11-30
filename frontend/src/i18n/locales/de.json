@@ -1475,6 +1475,10 @@
       "knowledgeTopK": "topK muss eine ganze Zahl von 1 bis 20 sein.",
       "knowledgeScore": "Die Score-Schwelle muss zwischen 0 und 1 liegen.",
       "httpCredentialUrl": "HTTP mit Zugang braucht eine vollständige URL (http/https). Der Zugang wird nur an diese Adresse gesendet.",
+      "webSearchProvider": "Unbekannter Suchanbieter. Möglich sind Brave, Tavily, Exa und SearXNG.",
+      "webSearchCredential": "Websuche mit Brave, Tavily oder Exa braucht einen Zugang dieses Anbieters.",
+      "webSearchBaseUrl": "Websuche mit SearXNG braucht die Adresse der Instanz (http/https).",
+      "credentialKind": "Der Zugang passt nicht zu diesem Anbieter. Wähle einen Zugang derselben Art.",
       "zipRoot": "ZIP braucht einen Ordner, der nicht die Laufwerkswurzel ist.",
       "fileAccessRootMissing": "Der Ordner des Dateizugriffs existiert nicht. Lege ihn an oder wähle einen anderen.",
       "terminalRootMissing": "Der Arbeitsordner des Terminals existiert nicht. Lege ihn an oder wähle einen anderen.",
@@ -2878,7 +2882,8 @@
       "new": "Neu",
       "empty": "Noch keine Sitzung.",
       "untitled": "Neue Sitzung",
-      "export": "Markdown",
+      "export": "Als Markdown exportieren",
+      "deleteLabel": "Sitzung löschen",
       "delete": "Löschen",
       "deleteTitle": "Sitzung löschen?",
       "deleteBody": "Verlauf, Steckbrief und Entwurf dieser Sitzung werden gelöscht. Angelegte Netze bleiben.",
@@ -2903,7 +2908,6 @@
       }
     },
     "settings": "Einstellungen des Architekten",
-    "settingsShort": "Einstellungen",
     "network": {
       "title": "Netz",
       "name": "Name des Netzes",

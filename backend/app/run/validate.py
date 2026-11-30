@@ -5,7 +5,14 @@ from pathlib import Path
 from typing import Any
 
 from app.common.components import port_handles
-from app.common.types import NEEDS_CREDENTIAL, PROVIDERS
+from app.common.types import (
+    EMBEDDING_NEEDS_CREDENTIAL,
+    NEEDS_CREDENTIAL,
+    PROVIDERS,
+    SEARCH_PROVIDERS,
+    credential_fits_provider,
+    credential_fits_search,
+)
 from app.run.channels import agent_id_from_channel, normalize_channel_edges
 from app.run.graph_models import (
     AgentNetworkDocument,
@@ -197,6 +204,44 @@ def _check_tool_root(node, kind_key: str, errors: list) -> None:
         errors.append(_err(f"graph.{kind_key}.rootMissing", node.id))
 
 
+def _credential_kind(credential_id: str) -> str | None:
+    """Kind of a stored credential; None when it is unknown or the store cannot answer."""
+    from app.db.credentials import get_credential
+    from app.db.errors import StoreUnavailable
+
+    try:
+        row = get_credential(credential_id)
+    except StoreUnavailable:
+        return None
+    return str(row["kind"]) if row else None
+
+
+def _credential_issues(credential_id: str, needed: bool, fits: Callable[[str], bool], missing_key: str) -> list[str]:
+    """A credential a node needs is set and of a kind that works where it is used."""
+    if not credential_id:
+        return [missing_key] if needed else []
+    kind = _credential_kind(credential_id)
+    return ["graph.credential.kind"] if kind is not None and not fits(kind) else []
+
+
+def _web_search_issues(data: dict[str, Any]) -> list[str]:
+    """What a web search node needs to run: a known service, its key, for SearXNG its address."""
+    from app.tools.web_search_tool import search_base_url
+
+    provider = str(data.get("searchProvider") or "").strip().lower() or "brave"
+    if provider not in SEARCH_PROVIDERS:
+        return ["graph.webSearch.provider"]
+    issues = ["graph.webSearch.baseUrl"] if provider == "searxng" and not search_base_url(data) else []
+    credential_id = str(data.get("credentialId") or "").strip()
+    issues += _credential_issues(
+        credential_id,
+        provider != "searxng",
+        lambda kind: credential_fits_search(kind, provider),
+        "graph.webSearch.credential",
+    )
+    return issues
+
+
 def validate_document(
     doc: AgentNetworkDocument,
     *,
@@ -326,8 +371,16 @@ def validate_document(
                 errors.append(_err("graph.llm.credential", node.id))
             if not model:
                 errors.append(_err("graph.llm.credential", node.id))
-            if provider in NEEDS_CREDENTIAL and not str(node.data.get("credentialId") or "").strip():
-                errors.append(_err("graph.llm.credential", node.id))
+            if provider in NEEDS_CREDENTIAL:
+                errors.extend(
+                    _err(key, node.id)
+                    for key in _credential_issues(
+                        str(node.data.get("credentialId") or "").strip(),
+                        True,
+                        lambda kind, provider=provider: credential_fits_provider(kind, provider),
+                        "graph.llm.credential",
+                    )
+                )
             errors.extend(_err(key, node.id) for key in llm_issues(node.data))
         if (node.type in {"tool", "mcp"} or is_mcp_node(node)) and not _max_calls_ok(node.data):
             errors.append(_err("graph.tool.maxCalls", node.id))
@@ -381,6 +434,8 @@ def validate_document(
 
                 if credential_origin(node.data) is None:
                     errors.append(_err("graph.http.credentialUrl", node.id))
+            if kind == "web_search":
+                errors.extend(_err(key, node.id) for key in _web_search_issues(node.data))
             if kind == "file_access":
                 _check_tool_root(node, "fileAccess", errors)
             if kind == "terminal":
@@ -401,6 +456,17 @@ def validate_document(
             elif reason:
                 errors.append(_err("graph.knowledge.path", node.id))
             errors.extend(_err(key, node.id) for key in knowledge_issues(node.data))
+            embed = str(node.data.get("embeddingProvider") or "ollama")
+            if embed in EMBEDDING_NEEDS_CREDENTIAL:
+                errors.extend(
+                    _err(key, node.id)
+                    for key in _credential_issues(
+                        str(node.data.get("embeddingCredentialId") or "").strip(),
+                        True,
+                        lambda kind, embed=embed: credential_fits_provider(kind, embed),
+                        "graph.knowledge.credential",
+                    )
+                )
     return errors
 
 

@@ -21,6 +21,7 @@ The architect never starts by itself. In the **Architect** module, pick provider
 - **Draft:** shown on the right as a graph. The badge **valid** or **N errors** shows the check; clicking it lists errors and hints. The architect fixes errors itself; after three failed tries it asks you.
 - **Tools and MCP servers:** the architect knows the built-in tools and the servers set up under **Settings → MCP servers**, with their tools. When several ways can do the same, it asks you first, for example for Excel: the Excel MCP server writes real .xlsx files, file access only plain text such as CSV. A server that is switched off has to be switched on first.
 - **Models:** the architect enters the exact name of the installed model, recognizes MoE models and sets the context length and the split between GPU and system memory the way the editor does. A model that is not installed or matches several is an error in the draft.
+- **Credentials:** the architect knows the credentials under **Settings → Credentials**, by name and kind only. When exactly one fits, it enters it itself. It asks only when there is a real choice: several fitting credentials, or both a local and a cloud model would do. When one is missing, it tells you which to add or suggests a way without (a local model, SearXNG).
 - **Building guides:** linear, orchestrator, knowledge chat, router triage. The architect reads the matching one before drafting.
 
 ## Reading networks in

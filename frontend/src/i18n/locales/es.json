@@ -1407,6 +1407,10 @@
       "knowledgeTopK": "topK debe ser un número entero de 1 a 20.",
       "knowledgeScore": "El umbral de puntuación debe estar entre 0 y 1.",
       "httpCredentialUrl": "HTTP con una credencial necesita una URL completa (http/https). La credencial solo se envía a esa dirección.",
+      "webSearchProvider": "Servicio de búsqueda desconocido. Se admiten Brave, Tavily, Exa y SearXNG.",
+      "webSearchCredential": "La búsqueda web con Brave, Tavily o Exa necesita una credencial de ese servicio.",
+      "webSearchBaseUrl": "La búsqueda web con SearXNG necesita la dirección de la instancia (http/https).",
+      "credentialKind": "La credencial no corresponde a este servicio. Elige una credencial del mismo tipo.",
       "zipRoot": "ZIP necesita una carpeta que no sea la raíz de una unidad.",
       "fileAccessRootMissing": "La carpeta del acceso a archivos no existe. Créala o elige otra.",
       "terminalRootMissing": "La carpeta de trabajo del terminal no existe. Créala o elige otra.",
@@ -2878,7 +2882,8 @@
       "new": "Nueva",
       "empty": "Todavía no hay sesiones.",
       "untitled": "Sesión nueva",
-      "export": "Markdown",
+      "export": "Exportar como Markdown",
+      "deleteLabel": "Eliminar sesión",
       "delete": "Eliminar",
       "deleteTitle": "¿Eliminar la sesión?",
       "deleteBody": "Se eliminan el chat, la ficha y el borrador de esta sesión. Las redes creadas se quedan.",
@@ -2903,7 +2908,6 @@
       }
     },
     "settings": "Ajustes del arquitecto",
-    "settingsShort": "Ajustes",
     "network": {
       "title": "Red",
       "name": "Nombre de la red",

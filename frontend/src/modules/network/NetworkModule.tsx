@@ -28,6 +28,7 @@ import {
   getNetwork,
   reindexNetworkKnowledge,
   updateNetwork,
+  useEditorCredentialsQuery,
   useEditorNetworkQuery,
   useEditorNetworksQuery,
   validateNetwork,
@@ -213,14 +214,16 @@ function NetworkEditor() {
   dirtyRef.current = dirty;
   const mcp = useMcpServersQuery();
   const mcpRecipes = useMcpRecipesQuery();
+  const credentials = useEditorCredentialsQuery();
   const issues = useMemo(
     () =>
       validateDocument(document, {
         mcpServers: mcp.data?.items,
         mcpRecipes: mcpRecipes.data?.items,
         mcpReady: !mcp.isLoading,
+        credentials: credentials.data?.items,
       }),
-    [document, mcp.data, mcp.isLoading, mcpRecipes.data],
+    [document, mcp.data, mcp.isLoading, mcpRecipes.data, credentials.data],
   );
   const readOnly = Boolean(
     (serviceStatus === 'running' || serviceStatus === 'starting') && document.id && document.id === activeNetworkId,

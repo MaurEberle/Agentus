@@ -109,6 +109,60 @@ def mcp_overview_lines(servers: list[dict[str, Any]] | None = None) -> list[str]
     return lines
 
 
+# What credentials of each kind are for: (heading, kinds, how a draft uses them, line when there is none).
+_CREDENTIAL_GROUPS: tuple[tuple[str, tuple[str, ...], str, str | None], ...] = (
+    (
+        "Cloud language models",
+        ("xai", "openai", "anthropic", "gemini", "openai_compat"),
+        "data.credential of an llm node whose provider is that kind; openai, gemini and openai_compat also serve "
+        "cloud embeddings (knowledge: data.embeddingCredential)",
+        "none. Only local Ollama models can run; for a cloud model the user first adds a credential under Settings → Credentials",
+    ),
+    (
+        "Web search",
+        ("brave", "tavily", "exa", "searxng"),
+        "data.credential of a web_search tool whose data.searchProvider is that kind",
+        "none. web_search runs only with SearXNG until the user adds a Brave, Tavily or Exa credential under Settings → Credentials",
+    ),
+    ("Generic tokens", ("token",), "fit any model or embedding provider and HTTP tools", None),
+    (
+        "Other services",
+        ("github", "azure", "gitlab", "slack", "notion", "atlassian", "linear", "postgres", "custom"),
+        "for HTTP tools, sent only to the origin of their URL; MCP servers keep their own",
+        None,
+    ),
+)
+SEARCH_SERVICES = (
+    "Web search services: brave, tavily and exa need a credential of their kind; searxng needs data.searchBaseUrl "
+    "and a credential only if the instance asks for one."
+)
+
+
+def credentials() -> list[dict[str, str]]:
+    """Credentials set up in the app: name and kind only, never a secret."""
+    try:
+        from app.db.credentials import list_credentials
+
+        return [{"name": str(row["name"]), "kind": str(row["kind"])} for row in list_credentials()]
+    except Exception:
+        log.debug("credentials unavailable", exc_info=True)
+        return []
+
+
+def credential_overview_lines(rows: list[dict[str, str]] | None = None) -> list[str]:
+    """One line per purpose for the system prompt: which credentials exist, how a draft uses them, what is missing."""
+    rows = credentials() if rows is None else rows
+    lines = []
+    for heading, kinds, use, missing in _CREDENTIAL_GROUPS:
+        names = ", ".join(f"'{row['name']}' ({row['kind']})" for row in rows if row["kind"] in kinds)
+        if names:
+            lines.append(f"- {heading}: {names}. Use: {use}.")
+        elif missing:
+            lines.append(f"- {heading}: {missing}.")
+    lines.append(f"- {SEARCH_SERVICES}")
+    return lines
+
+
 def live_catalog() -> dict[str, Any]:
     """The whole catalog for the module page: fixed part, fingerprint, MCP servers."""
     data = dict(load_components())

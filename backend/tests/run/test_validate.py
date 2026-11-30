@@ -320,3 +320,78 @@ def test_edge_into_a_chat_input_is_invalid() -> None:
         {"id": "back", "source": "ag", "sourceHandle": "message", "target": "in", "targetHandle": "message"}
     )
     assert "graph.edge.invalid" in _keys(raw)
+
+
+# Stored credentials by id -> kind, for the kind check.
+_STORED = {"brave-1": "brave", "tavily-1": "tavily", "searx-1": "searxng", "openai-1": "openai", "tok-1": "token"}
+
+
+def _stored_credentials(monkeypatch) -> None:
+    monkeypatch.setattr(
+        "app.db.credentials.get_credential",
+        lambda cid: {"id": cid, "name": cid, "kind": _STORED[cid]} if cid in _STORED else None,
+    )
+
+
+def _with_search(raw: dict, data: dict) -> dict:
+    raw["nodes"].append(
+        {"id": "search", "type": "tool", "position": {"x": 0, "y": 0}, "data": {"kind": "web_search", **data}}
+    )
+    raw["edges"].append(
+        {"id": "es", "source": "search", "sourceHandle": "tool", "target": "ag", "targetHandle": "tool"}
+    )
+    return raw
+
+
+def test_web_search_needs_its_service_credential_or_a_searxng_address(monkeypatch) -> None:
+    _stored_credentials(monkeypatch)
+    cases = [
+        ({}, ["graph.webSearch.credential"]),  # brave when unset
+        ({"searchProvider": "exa"}, ["graph.webSearch.credential"]),
+        ({"searchProvider": "bing", "credentialId": "brave-1"}, ["graph.webSearch.provider"]),
+        ({"searchProvider": "searxng"}, ["graph.webSearch.baseUrl"]),
+        ({"searchProvider": "searxng", "searchBaseUrl": "search.local"}, ["graph.webSearch.baseUrl"]),
+        ({"searchProvider": "tavily", "credentialId": "brave-1"}, ["graph.credential.kind"]),
+        ({"credentialId": "brave-1"}, []),
+        ({"searchProvider": "Tavily", "credentialId": "tavily-1"}, []),
+        ({"searchProvider": "searxng", "searchBaseUrl": "http://localhost:8888"}, []),
+        ({"searchProvider": "searxng", "searchBaseUrl": "https://searx.example", "credentialId": "searx-1"}, []),
+        # Unknown to the store (deleted): the kind check cannot judge it.
+        ({"credentialId": "gone"}, []),
+    ]
+    for data, expected in cases:
+        errors = validate_document(AgentNetworkDocument.model_validate(_with_search(mini_doc(), data)), data_dir="C:/data")
+        assert [e.message_key for e in errors] == expected, data
+        assert all(e.node_id == "search" for e in errors)
+
+
+def test_cloud_models_and_embeddings_need_a_credential_of_their_kind(monkeypatch, tmp_path) -> None:
+    _stored_credentials(monkeypatch)
+
+    def llm_keys(data: dict) -> list[str]:
+        raw = mini_doc()
+        raw["nodes"][1]["data"] = {"model": "gpt-x", **data}
+        return [e.message_key for e in validate_document(AgentNetworkDocument.model_validate(raw), data_dir="C:/data")]
+
+    assert llm_keys({"provider": "openai"}) == ["graph.llm.credential"]
+    assert llm_keys({"provider": "anthropic", "credentialId": "openai-1"}) == ["graph.credential.kind"]
+    assert llm_keys({"provider": "openai", "credentialId": "openai-1"}) == []
+    assert llm_keys({"provider": "anthropic", "credentialId": "tok-1"}) == []  # a generic token fits any provider
+    assert llm_keys({"provider": "ollama", "credentialId": "brave-1"}) == []  # local models ignore credentials
+
+    folder = tmp_path / "docs"
+    folder.mkdir()
+
+    def knowledge_keys(data: dict) -> list[str]:
+        raw = mini_doc()
+        raw["nodes"].append(
+            {"id": "kn", "type": "knowledge", "position": {"x": 0, "y": 0}, "data": {"sourcePath": str(folder), **data}}
+        )
+        raw["edges"].append({"id": "ek", "source": "kn", "sourceHandle": "knowledge", "target": "ag", "targetHandle": "knowledge"})
+        doc = AgentNetworkDocument.model_validate(raw)
+        return [e.message_key for e in validate_document(doc, data_dir=str(tmp_path / "data"))]
+
+    assert knowledge_keys({}) == []  # ollama embeddings
+    assert knowledge_keys({"embeddingProvider": "gemini"}) == ["graph.knowledge.credential"]
+    assert knowledge_keys({"embeddingProvider": "gemini", "embeddingCredentialId": "openai-1"}) == ["graph.credential.kind"]
+    assert knowledge_keys({"embeddingProvider": "openai", "embeddingCredentialId": "openai-1"}) == []

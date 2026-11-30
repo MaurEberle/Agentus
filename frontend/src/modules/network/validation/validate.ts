@@ -1,6 +1,12 @@
 import { knowledgeRangeIssues, llmRangeIssues } from '@/modules/network/model/ranges';
-import { embeddingNeedsCredential, isForbiddenDataRoot } from '@/modules/settings/model';
-import type { McpRecipe, McpServerListItem } from '@/modules/settings/model';
+import {
+  credentialMatchesProvider,
+  credentialMatchesSearchProvider,
+  embeddingNeedsCredential,
+  isForbiddenDataRoot,
+  SEARCH_PROVIDERS,
+} from '@/modules/settings/model';
+import type { CredentialListItem, McpRecipe, McpServerListItem } from '@/modules/settings/model';
 import { connectionAllowed, portKind, type PortContext } from '@/modules/network/schema/ports';
 import {
   isMcpNode,
@@ -29,6 +35,46 @@ function isHttpUrl(value: string): boolean {
   }
 }
 
+type ValidateOptions = {
+  mcpServers?: McpServerListItem[];
+  mcpRecipes?: McpRecipe[];
+  mcpReady?: boolean;
+  dataDir?: string;
+  helpCorpusHint?: string;
+  knowledge?: Array<{ nodeId: string; state: KnowledgeState }>;
+  /** Stored credentials; with them a credential of the wrong kind is found (graph.credential.kind). */
+  credentials?: CredentialListItem[];
+};
+
+/** Mirrors graph.credential.kind: a stored credential of another kind than the service it is used for. */
+function wrongCredentialKind(
+  credentialId: string,
+  credentials: CredentialListItem[] | undefined,
+  fits: (kind: string) => boolean,
+): boolean {
+  const found = credentialId ? credentials?.find((item) => item.id === credentialId) : undefined;
+  return Boolean(found && !fits(found.kind));
+}
+
+/** Mirrors graph.webSearch.*: a known service, its credential, for SearXNG its address. */
+function webSearchIssues(node: GraphNode, credentials: CredentialListItem[] | undefined): ValidationIssue[] {
+  const provider = asString(node.data.searchProvider).toLowerCase() || 'brave';
+  if (!(SEARCH_PROVIDERS as readonly string[]).includes(provider)) {
+    return [{ nodeId: node.id, messageKey: 'network.validation.webSearchProvider' }];
+  }
+  const issues: ValidationIssue[] = [];
+  if (provider === 'searxng' && !isHttpUrl(asString(node.data.searchBaseUrl))) {
+    issues.push({ nodeId: node.id, messageKey: 'network.validation.webSearchBaseUrl' });
+  }
+  const credentialId = asString(node.data.credentialId);
+  if (provider !== 'searxng' && !credentialId) {
+    issues.push({ nodeId: node.id, messageKey: 'network.validation.webSearchCredential' });
+  } else if (wrongCredentialKind(credentialId, credentials, (kind) => credentialMatchesSearchProvider(kind, provider))) {
+    issues.push({ nodeId: node.id, messageKey: 'network.validation.credentialKind' });
+  }
+  return issues;
+}
+
 function hasCycle(doc: AgentNetworkDocument): boolean {
   const outgoing = new Map<string, string[]>();
   for (const node of doc.nodes) outgoing.set(node.id, []);
@@ -51,17 +97,7 @@ function hasCycle(doc: AgentNetworkDocument): boolean {
   return doc.nodes.some((node) => visit(node.id));
 }
 
-export function validateDocument(
-  doc: AgentNetworkDocument,
-  options: {
-    mcpServers?: McpServerListItem[];
-    mcpRecipes?: McpRecipe[];
-    mcpReady?: boolean;
-    dataDir?: string;
-    helpCorpusHint?: string;
-    knowledge?: Array<{ nodeId: string; state: KnowledgeState }>;
-  } = {},
-): ValidationIssue[] {
+export function validateDocument(doc: AgentNetworkDocument, options: ValidateOptions = {}): ValidationIssue[] {
   doc = migrateMcpNodes(doc);
   const issues: ValidationIssue[] = [];
   const byId = new Map(doc.nodes.map((node) => [node.id, node]));
@@ -273,18 +309,7 @@ function incoming(doc: AgentNetworkDocument, nodeId: string, handle: string, kin
   });
 }
 
-function validateNode(
-  node: GraphNode,
-  doc: AgentNetworkDocument,
-  options: {
-    mcpServers?: McpServerListItem[];
-    mcpRecipes?: McpRecipe[];
-    mcpReady?: boolean;
-    dataDir?: string;
-    helpCorpusHint?: string;
-    knowledge?: Array<{ nodeId: string; state: KnowledgeState }>;
-  },
-): ValidationIssue[] {
+function validateNode(node: GraphNode, doc: AgentNetworkDocument, options: ValidateOptions): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   if (node.type === 'agent') {
     if (incoming(doc, node.id, 'llm', 'llm').length !== 1) {
@@ -314,8 +339,14 @@ function validateNode(
     if (!asString(node.data.model)) {
       issues.push({ nodeId: node.id, messageKey: 'network.validation.modelRequired' });
     }
-    if (provider !== 'ollama' && !asString(node.data.credentialId)) {
+    const credentialId = asString(node.data.credentialId);
+    if (provider !== 'ollama' && !credentialId) {
       issues.push({ nodeId: node.id, messageKey: 'network.validation.credentialRequired' });
+    } else if (
+      provider !== 'ollama' &&
+      wrongCredentialKind(credentialId, options.credentials, (kind) => credentialMatchesProvider(kind, provider))
+    ) {
+      issues.push({ nodeId: node.id, messageKey: 'network.validation.credentialKind' });
     }
     // Mirrors graph.llm.temperature, graph.llm.maxTokens and graph.llm.maxTokensContext.
     for (const messageKey of llmRangeIssues(node.data)) issues.push({ nodeId: node.id, messageKey });
@@ -357,6 +388,7 @@ function validateNode(
     if (kind === 'http' && asString(node.data.credentialId) && !isHttpUrl(asString(node.data.url))) {
       issues.push({ nodeId: node.id, messageKey: 'network.validation.httpCredentialUrl' });
     }
+    if (kind === 'web_search') issues.push(...webSearchIssues(node, options.credentials));
     if (kind === 'file_access') {
       const root = asString(node.data.rootPath);
       if (!root || isForbiddenDataRoot(root)) {
@@ -385,8 +417,15 @@ function validateNode(
   }
   if (node.type === 'knowledge') {
     const embedProvider = asString(node.data.embeddingProvider) || 'ollama';
-    if (embeddingNeedsCredential(embedProvider) && !asString(node.data.embeddingCredentialId)) {
+    // Mirrors graph.knowledge.credential and graph.credential.kind.
+    const embeddingCredentialId = asString(node.data.embeddingCredentialId);
+    if (embeddingNeedsCredential(embedProvider) && !embeddingCredentialId) {
       issues.push({ nodeId: node.id, messageKey: 'network.validation.credentialRequired' });
+    } else if (
+      embeddingNeedsCredential(embedProvider) &&
+      wrongCredentialKind(embeddingCredentialId, options.credentials, (kind) => credentialMatchesProvider(kind, embedProvider))
+    ) {
+      issues.push({ nodeId: node.id, messageKey: 'network.validation.credentialKind' });
     }
     const path = asString(node.data.sourcePath);
     if (!path) {

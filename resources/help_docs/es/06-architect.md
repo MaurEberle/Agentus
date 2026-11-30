@@ -21,6 +21,7 @@ El arquitecto nunca arranca solo. En el módulo **Arquitecto** eliges proveedor,
 - **Borrador:** a la derecha como grafo. La insignia **válido** o **N errores** muestra la comprobación; al pulsarla se listan errores y avisos. El arquitecto corrige los errores; tras tres intentos fallidos te pregunta.
 - **Herramientas y servidores MCP:** el arquitecto conoce las herramientas integradas y los servidores configurados en **Ajustes → Servidores MCP**, con sus herramientas. Si varios caminos sirven para lo mismo, te pregunta antes, por ejemplo con Excel: el servidor MCP Excel escribe archivos .xlsx reales, el acceso a archivos solo texto como CSV. Un servidor desactivado hay que activarlo primero.
 - **Modelos:** el arquitecto pone el nombre exacto del modelo instalado, reconoce los modelos MoE y ajusta la longitud de contexto y el reparto entre GPU y memoria como el editor. Un modelo no instalado o que coincide con varios es un error del borrador.
+- **Credenciales:** el arquitecto conoce las credenciales de **Ajustes → Credenciales**, solo con nombre y tipo. Si encaja exactamente una, la pone él mismo. Solo pregunta cuando hay una elección real: varias credenciales que encajan, o sirven tanto un modelo local como uno en la nube. Si falta una, te dice cuál añadir o propone una vía sin ella (un modelo local, SearXNG).
 - **Guías:** lineal, orquestador, chat de conocimiento, triaje con router. El arquitecto lee la adecuada antes de diseñar.
 
 ## Cargar redes

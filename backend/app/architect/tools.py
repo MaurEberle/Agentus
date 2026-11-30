@@ -15,6 +15,7 @@ from typing import Any
 
 from app.architect import catalog_view
 from app.architect.draft import Lookup, compile_draft, normalize, patch, report
+from app.architect.credential_setup import setup_credentials
 from app.architect.llm_setup import setup_llm_nodes
 from app.db.architect import ArchitectSessionRow
 
@@ -264,13 +265,16 @@ def apply_draft(ctx: ToolContext, draft: dict[str, Any]) -> dict[str, Any]:
     """Store the draft in the session and return the check for the model.
 
     Ollama LLM nodes are set up first, the way the editor sets them (exact tag, dense or MoE,
-    context, MoE placement); ``modelSetup`` tells the model what was filled in.
+    context, MoE placement); ``modelSetup`` tells the model what was filled in. A missing
+    credential that exactly one stored credential fits is set too (``credentialSetup``).
     """
     lookup = ctx.lookup()
     notes: list[str] = []
+    filled: list[str] = []
     if isinstance(draft, dict):
         draft = copy.deepcopy(draft)
         notes = setup_llm_nodes(draft, lookup.installed, ctx.session.draft, read_in=bool(ctx.session.source))
+        filled = setup_credentials(draft, lookup.credentials)
     compiled = compile_for(ctx.session, lookup, draft)
     clean, _ = normalize(draft)
     ctx.session.draft = clean
@@ -279,6 +283,8 @@ def apply_draft(ctx: ToolContext, draft: dict[str, Any]) -> dict[str, Any]:
     result = report(compiled)
     if notes:
         result["modelSetup"] = notes
+    if filled:
+        result["credentialSetup"] = filled
     return result
 
 

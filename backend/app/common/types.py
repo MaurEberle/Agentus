@@ -9,6 +9,11 @@ NEEDS_CREDENTIAL: frozenset[Provider] = frozenset((*CLOUD_CATALOG_PROVIDERS, "op
 
 HelpProvider = Literal["ollama", "xai", "openai", "anthropic", "gemini", "openai_compat", ""]
 EmbeddingProvider = Literal["ollama", "openai", "gemini", "openai_compat", ""]
+EMBEDDING_NEEDS_CREDENTIAL: frozenset[str] = frozenset(("openai", "gemini", "openai_compat"))
+
+# Web search services; all but SearXNG (an address, a credential only if the instance wants one) need a key.
+SearchProvider = Literal["brave", "tavily", "exa", "searxng"]
+SEARCH_PROVIDERS: tuple[SearchProvider, ...] = get_args(SearchProvider)
 
 CredentialKind = Literal[
     "xai",
@@ -32,6 +37,16 @@ CredentialKind = Literal[
     "custom",
 ]
 CREDENTIAL_KINDS: tuple[CredentialKind, ...] = get_args(CredentialKind)
+
+
+def credential_fits_provider(kind: str, provider: str) -> bool:
+    """A credential of ``kind`` for a model or embedding ``provider``; a generic token fits any (settings/model.ts)."""
+    return kind == provider or kind == "token"
+
+
+def credential_fits_search(kind: str, provider: str) -> bool:
+    """A credential of ``kind`` for the web search ``provider`` (unset: brave)."""
+    return kind == (provider or "brave")
 
 ServiceStatus = Literal[
     "disconnected",
