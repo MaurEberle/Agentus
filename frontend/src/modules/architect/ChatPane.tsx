@@ -55,6 +55,37 @@ function Bubble({ message }: { message: ArchitectMessage }) {
   );
 }
 
+/** While the model works before its first word: a note with moving dots, and after a while the time. */
+function Thinking({ since }: { since: number }) {
+  const { t } = useTranslation();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const seconds = Math.max(0, Math.floor((now - since) / 1000));
+  return (
+    <div className="inline-flex w-fit items-center gap-2 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
+      <span role="status">{t('architect.chat.thinking')}</span>
+      <span className="flex h-4 items-center gap-1" aria-hidden>
+        {[0, 1, 2].map((dot) => (
+          <span
+            key={dot}
+            className="size-1.5 rounded-full bg-current opacity-70 motion-safe:animate-bounce"
+            style={{ animationDelay: `${dot * 160}ms` }}
+          />
+        ))}
+      </span>
+      {/* Local models can take a while before the first word; the time shows it is still working. */}
+      {seconds >= 5 ? (
+        <span className="text-xs tabular-nums" aria-hidden>
+          {t('architect.chat.seconds', { count: seconds })}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
 const EXAMPLES = ['architect.examples.coding', 'architect.examples.research', 'architect.examples.documents'] as const;
 
 /** The conversation with the architect, live tool lines, the idle notice and the input. */
@@ -89,6 +120,9 @@ export function ChatPane({
   const { t } = useTranslation();
   const [draft, setDraft] = useState('');
   const endRef = useRef<HTMLDivElement>(null);
+  // When this answer began; the thinking note counts from here, across tool calls.
+  const [sentAt, setSentAt] = useState<number | null>(null);
+  useEffect(() => setSentAt(sending ? Date.now() : null), [sending]);
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end' });
   }, [messages.length, streaming, liveTools.length, pendingUser]);
@@ -143,6 +177,8 @@ export function ChatPane({
                   <div className="max-w-full rounded-lg bg-muted px-3 py-2">
                     <MarkdownView text={streaming} bare small />
                   </div>
+                ) : !liveTools.some((tool) => tool.status === 'running') ? (
+                  <Thinking since={sentAt ?? Date.now()} />
                 ) : null}
               </div>
             </article>

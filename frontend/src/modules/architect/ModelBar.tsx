@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Play, Square } from 'lucide-react';
+import { Play, Settings, Square } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -192,6 +193,13 @@ export function ModelBar({
           </Badge>
         ) : null}
       </div>
+      {/* Web search, examples, paths for cloud models: the architect's own settings. */}
+      <Button asChild size="sm" variant="ghost" className="ms-auto self-center text-muted-foreground">
+        <Link to="/settings#architect" title={t('architect.settings')}>
+          <Settings className="size-4" aria-hidden />
+          {t('architect.settingsShort')}
+        </Link>
+      </Button>
       {!sessionActive && check ? (
         <div className="flex w-full flex-wrap gap-x-3 gap-y-1 text-xs">
           {check.model.reasons.map((key) => (

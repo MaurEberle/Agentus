@@ -10,11 +10,14 @@ The architect never starts by itself. In the **Architect** module, pick provider
 - **GPU:** A session starts only if the model (and a local embedding model for the examples) fits into free video memory. If video memory and RAM together are enough, the app offers **Start anyway (slow)**.
 - **If a network is running**, the app warns clearly before it starts.
 - **Help chatbot:** If architect and help chat both run locally, the help chat pauses during the session. The architect has priority.
+- While the architect works on an answer, the chat shows **Thinking**, after a few seconds with the time passed.
+- **Settings** at the top right opens the architect's settings: web search, examples, folder paths for cloud models and limits.
 - **End session** stops an answer in progress and unloads the Ollama model. After **15 minutes** without input the session ends by itself; chat, brief and draft stay, continuing starts it again.
 
 ## Brief and draft
 
-- **Brief:** goal, input, output, sources, local or cloud, tools, constraints, each field an entry of its own to expand. The architect fills it in during the conversation; the pencil lets you edit a field (Ctrl+Enter saves). Below, **Prompts** shows the agents' prompts from the draft, formatted for reading.
+- **Network:** above the brief you set the network's **name** and **description** yourself, even before there is a draft. The architect keeps them; leaving the field saves, Esc discards.
+- **Brief:** **goal** (with input and result), sources, local or cloud, tools, constraints, each an entry of its own to expand. The architect fills it in during the conversation; the pencil lets you edit a field (Ctrl+Enter saves). Below, **Prompts** shows the agents' prompts from the draft, formatted for reading.
 - **Draft:** shown on the right as a graph. The badge **valid** or **N errors** shows the check; clicking it lists errors and hints. The architect fixes errors itself; after three failed tries it asks you.
 - **Building guides:** linear, orchestrator, knowledge chat, router triage. The architect reads the matching one before drafting.
 
@@ -34,7 +37,7 @@ Options: **Set as active**, **Add prompts to the library** (off by default), **O
 
 - **If the network is running**, nothing is applied.
 - **If the network was saved elsewhere since it was read in**, the dialog says so: **Read in again** discards the draft, **Apply anyway** puts it on top as a new version.
-- **Undo last apply** brings back the version before the apply, as a new version.
+- **Back to the state before:** every apply is a version of its own. The editor brings back the earlier state under **Versions**.
 
 ## Research
 

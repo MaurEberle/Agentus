@@ -1,13 +1,14 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronRight, ChevronsDownUp, ChevronsUpDown, Pencil } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { MarkdownView } from '@/components/MarkdownView';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { ApiError } from '@/api/client';
 import { notify } from '@/lib/notifications';
 import { cn } from '@/lib/utils';
-import { BRIEF_FIELDS, type Brief, type BriefField, type Draft } from '@/modules/architect/api';
+import type { Brief, BriefField, Draft } from '@/modules/architect/api';
 import { useArchitectUi } from '@/modules/architect/store';
 
 /** How a field shows when open: prose as Markdown, short values as plain text. */
@@ -22,8 +23,21 @@ const VIEW: Record<BriefField, FieldView> = {
   constraints: 'markdown',
 };
 
+/**
+ * The brief's entries. Input and result belong to the goal (what goes in, what comes out); the
+ * architect still records them apart, the brief shows them as parts of one entry.
+ */
+const ENTRIES: { id: string; fields: BriefField[] }[] = [
+  { id: 'goal', fields: ['goal', 'input', 'output'] },
+  { id: 'sources', fields: ['sources'] },
+  { id: 'deployment', fields: ['deployment'] },
+  { id: 'tools', fields: ['tools'] },
+  { id: 'constraints', fields: ['constraints'] },
+];
+
 /** The backend keeps 1000 characters per field. */
 const MAX_FIELD = 1000;
+const SECTION_TITLE = 'text-[11px] font-medium uppercase tracking-wide text-muted-foreground';
 
 /** One line for the closed entry: the text without Markdown marks. */
 function previewOf(value: string): string {
@@ -32,6 +46,11 @@ function previewOf(value: string): string {
     .replace(/^\s*(#{1,6}|>|[-*+]|\d+[.)])\s+/gm, '')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function failed(caught: unknown, fallback: string) {
+  const key = caught instanceof ApiError ? caught.messageKey : undefined;
+  notify({ titleKey: key === 'architect.busy' ? 'architect.busy' : fallback, variant: 'error' });
 }
 
 function Entry({
@@ -81,39 +100,54 @@ function Entry({
   );
 }
 
-function FieldBody({
-  field,
-  value,
+function FieldText({ field, value }: { field: BriefField; value: string }) {
+  return VIEW[field] === 'markdown' ? (
+    <MarkdownView text={value} bare small />
+  ) : (
+    <p className="whitespace-pre-wrap break-words text-sm leading-6">{value}</p>
+  );
+}
+
+/** An entry's text, and its editor: one field, or the goal with input and result. */
+function EntryBody({
+  fields,
+  brief,
   editable,
   onSave,
 }: {
-  field: BriefField;
-  value: string;
+  fields: BriefField[];
+  brief: Brief;
   editable: boolean;
-  onSave: (field: BriefField, value: string) => Promise<void>;
+  onSave: (values: Partial<Record<BriefField, string>>) => Promise<void>;
 }) {
   const { t } = useTranslation();
-  const label = t(`architect.brief.${field}`);
+  const parts = fields.length > 1;
+  const label = t(`architect.brief.${fields[0]}`);
   const [editing, setEditing] = useState(false);
-  const [text, setText] = useState(value);
+  const [texts, setTexts] = useState<Partial<Record<BriefField, string>>>({});
   const [saving, setSaving] = useState(false);
-  useEffect(() => {
-    if (!editing) setText(value);
-  }, [value, editing]);
+
+  function startEditing() {
+    setTexts(Object.fromEntries(fields.map((field) => [field, brief[field] ?? ''])));
+    setEditing(true);
+  }
 
   async function save() {
-    const next = text.trim();
-    if (next === value.trim()) {
+    const changed = Object.fromEntries(
+      fields
+        .map((field) => [field, (texts[field] ?? '').trim()] as const)
+        .filter(([field, value]) => value !== (brief[field] ?? '').trim()),
+    );
+    if (Object.keys(changed).length === 0) {
       setEditing(false);
       return;
     }
     setSaving(true);
     try {
-      await onSave(field, next);
+      await onSave(changed);
       setEditing(false);
     } catch (caught) {
-      const key = caught instanceof ApiError ? caught.messageKey : undefined;
-      notify({ titleKey: key === 'architect.busy' ? 'architect.busy' : 'architect.brief.saveFailed', variant: 'error' });
+      failed(caught, 'architect.brief.saveFailed');
     } finally {
       setSaving(false);
     }
@@ -122,25 +156,33 @@ function FieldBody({
   if (editing) {
     return (
       <div className="grid gap-2">
-        <Textarea
-          autoFocus
-          value={text}
-          maxLength={MAX_FIELD}
-          rows={Math.min(12, Math.max(3, text.split('\n').length + 1))}
-          className="min-h-0"
-          aria-label={label}
-          onChange={(event) => setText(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
-              event.preventDefault();
-              void save();
-            } else if (event.key === 'Escape') {
-              event.preventDefault();
-              event.stopPropagation();
-              setEditing(false);
-            }
-          }}
-        />
+        {fields.map((field, index) => {
+          const text = texts[field] ?? '';
+          return (
+            <label key={field} className="grid gap-1">
+              {parts ? <span className={SECTION_TITLE}>{t(`architect.brief.${field}`)}</span> : null}
+              <Textarea
+                autoFocus={index === 0}
+                value={text}
+                maxLength={MAX_FIELD}
+                rows={Math.min(10, Math.max(parts ? 2 : 3, text.split('\n').length + 1))}
+                className="min-h-0"
+                aria-label={t(`architect.brief.${field}`)}
+                onChange={(event) => setTexts((current) => ({ ...current, [field]: event.target.value }))}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+                    event.preventDefault();
+                    void save();
+                  } else if (event.key === 'Escape') {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    setEditing(false);
+                  }
+                }}
+              />
+            </label>
+          );
+        })}
         <div className="flex flex-wrap items-center gap-2">
           <span className="min-w-0 flex-1 text-xs text-muted-foreground">{t('architect.brief.editHint')}</span>
           <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(false)}>
@@ -154,16 +196,20 @@ function FieldBody({
     );
   }
   return (
-    <div className="relative pe-8">
-      {value ? (
-        VIEW[field] === 'markdown' ? (
-          <MarkdownView text={value} bare small />
-        ) : (
-          <p className="whitespace-pre-wrap break-words text-sm leading-6">{value}</p>
-        )
-      ) : (
-        <p className="text-sm text-muted-foreground">{t('architect.brief.none')}</p>
-      )}
+    <div className="relative grid gap-2 pe-8">
+      {fields.map((field, index) => {
+        const value = brief[field] ?? '';
+        return (
+          <div key={field} className="grid gap-0.5">
+            {parts && index > 0 ? <p className={SECTION_TITLE}>{t(`architect.brief.${field}`)}</p> : null}
+            {value ? (
+              <FieldText field={field} value={value} />
+            ) : (
+              <p className="text-sm text-muted-foreground">{index === 0 ? t('architect.brief.none') : '—'}</p>
+            )}
+          </div>
+        );
+      })}
       <Button
         type="button"
         size="icon"
@@ -172,7 +218,7 @@ function FieldBody({
         disabled={!editable}
         aria-label={t('architect.brief.edit', { field: label })}
         title={t('architect.brief.edit', { field: label })}
-        onClick={() => setEditing(true)}
+        onClick={startEditing}
       >
         <Pencil className="size-3.5" aria-hidden />
       </Button>
@@ -180,22 +226,116 @@ function FieldBody({
   );
 }
 
+/** Name and description of the network the draft becomes; the closing dialog saves them. */
+function NetworkHead({
+  name,
+  description,
+  editable,
+  onSave,
+}: {
+  name: string;
+  description: string;
+  editable: boolean;
+  onSave: (head: { name?: string; description?: string }) => Promise<void>;
+}) {
+  const { t } = useTranslation();
+  const [nameText, setNameText] = useState(name);
+  const [descriptionText, setDescriptionText] = useState(description);
+  const [focused, setFocused] = useState<'name' | 'description' | null>(null);
+  // Esc reverts; the blur right after it must not save what was typed.
+  const cancelled = useRef(false);
+
+  // The architect may rename the draft; take that over unless the user is typing.
+  useEffect(() => {
+    if (focused !== 'name') setNameText(name);
+  }, [name, focused]);
+  useEffect(() => {
+    if (focused !== 'description') setDescriptionText(description);
+  }, [description, focused]);
+
+  async function commit(field: 'name' | 'description') {
+    setFocused(null);
+    if (cancelled.current) {
+      cancelled.current = false;
+      return;
+    }
+    const value = (field === 'name' ? nameText : descriptionText).trim();
+    if (value === (field === 'name' ? name : description).trim()) return;
+    try {
+      await onSave({ [field]: value });
+    } catch (caught) {
+      failed(caught, 'architect.network.saveFailed');
+      if (field === 'name') setNameText(name);
+      else setDescriptionText(description);
+    }
+  }
+
+  return (
+    <section className="grid gap-1.5 px-3 pb-2 pt-2" aria-label={t('architect.network.title')}>
+      <h2 className={SECTION_TITLE}>{t('architect.network.title')}</h2>
+      <Input
+        value={nameText}
+        maxLength={120}
+        disabled={!editable}
+        placeholder={t('architect.network.namePlaceholder')}
+        aria-label={t('architect.network.name')}
+        className="h-8 font-medium"
+        onFocus={() => setFocused('name')}
+        onChange={(event) => setNameText(event.target.value)}
+        onBlur={() => void commit('name')}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') (event.target as HTMLInputElement).blur();
+          if (event.key === 'Escape') {
+            cancelled.current = true;
+            setNameText(name);
+            (event.target as HTMLInputElement).blur();
+          }
+        }}
+      />
+      <Textarea
+        value={descriptionText}
+        maxLength={2000}
+        disabled={!editable}
+        rows={Math.min(6, Math.max(2, descriptionText.split('\n').length))}
+        placeholder={t('architect.network.descriptionPlaceholder')}
+        aria-label={t('architect.network.description')}
+        className="min-h-0 text-sm"
+        onFocus={() => setFocused('description')}
+        onChange={(event) => setDescriptionText(event.target.value)}
+        onBlur={() => void commit('description')}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) (event.target as HTMLTextAreaElement).blur();
+          if (event.key === 'Escape') {
+            event.stopPropagation();
+            cancelled.current = true;
+            setDescriptionText(description);
+            (event.target as HTMLTextAreaElement).blur();
+          }
+        }}
+      />
+    </section>
+  );
+}
+
 /**
- * E-9: the brief the architect fills in conversation, one accordion entry per field; every field
- * can be edited directly. Below it the prompts the draft gives its agents, read as Markdown.
+ * E-9: the network's name and description, then the brief the architect fills in conversation,
+ * one accordion entry per topic; everything can be edited directly. Below it the prompts the
+ * draft gives its agents, read as Markdown.
  */
 export function BriefPanel({
   brief,
   draft,
   editable,
   onSave,
+  onSaveNetwork,
 }: {
   brief: Brief;
   draft: Draft | null;
   /** False while the architect answers: its turn would overwrite the edit. */
   editable: boolean;
-  /** Saves one field; an empty chat gets its session first. */
-  onSave: (field: BriefField, value: string) => Promise<void>;
+  /** Saves brief fields; an empty chat gets its session first. */
+  onSave: (values: Partial<Record<BriefField, string>>) => Promise<void>;
+  onSaveNetwork: (head: { name?: string; description?: string }) => Promise<void>;
 }) {
   const { t } = useTranslation();
   const openIds = useArchitectUi((state) => state.briefOpen);
@@ -204,9 +344,9 @@ export function BriefPanel({
   const prompts = (draft?.nodes ?? [])
     .map((node) => ({ node, text: typeof node.data?.systemPrompt === 'string' ? node.data.systemPrompt.trim() : '' }))
     .filter((item) => item.text);
-  const ids = [...BRIEF_FIELDS, ...prompts.map((item) => `prompt:${item.node.ref}`)];
+  const ids = [...ENTRIES.map((entry) => entry.id), ...prompts.map((item) => `prompt:${item.node.ref}`)];
   const allOpen = ids.every((id) => openIds.includes(id));
-  const filled = BRIEF_FIELDS.filter((field) => (brief[field] ?? '').trim()).length;
+  const filled = ENTRIES.filter((entry) => entry.fields.some((field) => (brief[field] ?? '').trim())).length;
 
   function toggle(id: string) {
     setOpenIds(openIds.includes(id) ? openIds.filter((item) => item !== id) : [...openIds, id]);
@@ -214,45 +354,44 @@ export function BriefPanel({
 
   return (
     <section className="flex max-h-[50%] min-h-0 shrink-0 flex-col" aria-label={t('architect.brief.title')}>
-      <div className="flex items-center gap-2 px-3 pb-1 pt-2">
-        <h2 className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{t('architect.brief.title')}</h2>
-        <span className="text-[11px] text-muted-foreground">{t('architect.brief.filled', { count: filled, total: BRIEF_FIELDS.length })}</span>
-        <Button
-          type="button"
-          size="icon"
-          variant="ghost"
-          className="ms-auto size-6"
-          aria-label={allOpen ? t('architect.brief.collapseAll') : t('architect.brief.expandAll')}
-          title={allOpen ? t('architect.brief.collapseAll') : t('architect.brief.expandAll')}
-          onClick={() => setOpenIds(allOpen ? [] : ids)}
-        >
-          {allOpen ? <ChevronsDownUp className="size-3.5" aria-hidden /> : <ChevronsUpDown className="size-3.5" aria-hidden />}
-        </Button>
-      </div>
       <div className="min-h-0 overflow-y-auto">
+        <NetworkHead name={draft?.name ?? ''} description={draft?.description ?? ''} editable={editable} onSave={onSaveNetwork} />
+        <div className="flex items-center gap-2 border-t px-3 pb-1 pt-2">
+          <h2 className={SECTION_TITLE}>{t('architect.brief.title')}</h2>
+          <span className="text-[11px] text-muted-foreground">{t('architect.brief.filled', { count: filled, total: ENTRIES.length })}</span>
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            className="ms-auto size-6"
+            aria-label={allOpen ? t('architect.brief.collapseAll') : t('architect.brief.expandAll')}
+            title={allOpen ? t('architect.brief.collapseAll') : t('architect.brief.expandAll')}
+            onClick={() => setOpenIds(allOpen ? [] : ids)}
+          >
+            {allOpen ? <ChevronsDownUp className="size-3.5" aria-hidden /> : <ChevronsUpDown className="size-3.5" aria-hidden />}
+          </Button>
+        </div>
         {filled === 0 ? <p className="px-3 pb-2 text-xs text-muted-foreground">{t('architect.brief.empty')}</p> : null}
         <ul className="border-t">
-          {BRIEF_FIELDS.map((field) => {
-            const value = brief[field] ?? '';
+          {ENTRIES.map((entry) => {
+            const first = entry.fields.map((field) => brief[field] ?? '').find((value) => value.trim()) ?? '';
             return (
               <Entry
-                key={field}
-                id={field}
-                label={t(`architect.brief.${field}`)}
-                preview={value ? previewOf(value) : <span className="text-muted-foreground">—</span>}
-                open={openIds.includes(field)}
-                onToggle={() => toggle(field)}
+                key={entry.id}
+                id={entry.id}
+                label={t(`architect.brief.${entry.id}`)}
+                preview={first ? previewOf(first) : <span className="text-muted-foreground">—</span>}
+                open={openIds.includes(entry.id)}
+                onToggle={() => toggle(entry.id)}
               >
-                <FieldBody field={field} value={value} editable={editable} onSave={onSave} />
+                <EntryBody fields={entry.fields} brief={brief} editable={editable} onSave={onSave} />
               </Entry>
             );
           })}
         </ul>
         {prompts.length > 0 ? (
           <>
-            <h2 className="border-t px-3 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-              {t('architect.brief.prompts')}
-            </h2>
+            <h2 className={cn(SECTION_TITLE, 'border-t px-3 pb-1 pt-2')}>{t('architect.brief.prompts')}</h2>
             <ul className="border-t">
               {prompts.map(({ node, text }) => {
                 const id = `prompt:${node.ref}`;

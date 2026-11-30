@@ -10,11 +10,14 @@ Der Architekt startet nie von selbst. Im Modul **Architekt** wählst du Anbieter
 - **GPU:** Gestartet wird nur, wenn das Modell (und ein lokales Embedding-Modell für die Beispiele) in den freien Grafikspeicher passt. Reichen Grafik- und Arbeitsspeicher zusammen, bietet die App **Trotzdem starten (langsam)** an.
 - **Läuft ein Netz**, warnt die App deutlich, bevor sie startet.
 - **Hilfe-Chatbot:** Laufen Architekt und Hilfe-Chat beide lokal, pausiert der Hilfe-Chat während der Sitzung. Der Architekt hat Vorrang.
+- Solange der Architekt an einer Antwort arbeitet, zeigt der Chat **Denkt nach**, nach ein paar Sekunden mit der verstrichenen Zeit.
+- **Einstellungen** oben rechts führt zu den Einstellungen des Architekten: Websuche, Beispiele, Ordnerpfade für Cloud-Modelle und Begrenzungen.
 - **Sitzung beenden** bricht eine laufende Antwort ab und entlädt das Ollama-Modell. Nach **15 Minuten** ohne Eingabe endet die Sitzung von selbst; Verlauf, Steckbrief und Entwurf bleiben, Fortsetzen startet neu.
 
 ## Steckbrief und Entwurf
 
-- **Steckbrief:** Ziel, Eingabe, Ergebnis, Quellen, lokal oder Cloud, Werkzeuge, Rahmen, jedes Feld als eigener Eintrag zum Aufklappen. Der Architekt füllt ihn im Gespräch; mit dem Stift änderst du ein Feld selbst (Strg+Enter speichert). Darunter stehen unter **Prompts** die Prompts der Agenten aus dem Entwurf, formatiert zum Lesen.
+- **Netz:** Über dem Steckbrief setzt du **Name** und **Beschreibung** des Netzes selbst, auch bevor es einen Entwurf gibt. Der Architekt übernimmt sie; gespeichert wird beim Verlassen des Feldes, Esc verwirft.
+- **Steckbrief:** **Ziel** (mit Eingabe und Ergebnis), Quellen, lokal oder Cloud, Werkzeuge, Rahmen, jeder Punkt als eigener Eintrag zum Aufklappen. Der Architekt füllt ihn im Gespräch; mit dem Stift änderst du ein Feld selbst (Strg+Enter speichert). Darunter stehen unter **Prompts** die Prompts der Agenten aus dem Entwurf, formatiert zum Lesen.
 - **Entwurf:** rechts als Graph. Das Abzeichen **gültig** oder **N Fehler** zeigt die Prüfung; ein Klick darauf listet Fehler und Hinweise. Fehler korrigiert der Architekt selbst; nach drei vergeblichen Versuchen fragt er dich.
 - **Bauanleitungen:** linear, Orchestrator, Wissens-Chat, Router-Triage. Der Architekt liest die passende, bevor er entwirft.
 
@@ -34,7 +37,7 @@ Optionen: **Als aktiv setzen**, **Prompts in die Bibliothek übernehmen** (aus p
 
 - **Läuft das Netz**, wird nicht übernommen.
 - **Wurde das Netz seit dem Einlesen woanders gespeichert**, meldet der Dialog das: **Neu einlesen** verwirft den Entwurf, **Trotzdem übernehmen** legt ihn als neue Version obenauf.
-- **Letzte Übernahme rückgängig** holt die Version vor der Übernahme zurück, als neue Version.
+- **Zurück zum Stand davor:** Jede Übernahme ist eine eigene Version. Den Stand davor holst du im Editor unter **Versionen** zurück.
 
 ## Recherche
 

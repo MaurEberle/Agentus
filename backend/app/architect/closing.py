@@ -1,4 +1,4 @@
-"""Reading networks in, the closing dialog, applying and undoing (fix/netz-architekt/entwurf.md, 3 and 7.3).
+"""Reading networks in, the closing dialog and applying (fix/netz-architekt/entwurf.md, 3 and 7.3).
 
 Nothing here writes a network on the model's word alone: ``load_network``, ``propose_create`` and
 ``propose_update`` only leave a proposal in the session. The page shows it, and the endpoints that
@@ -285,11 +285,10 @@ def preview(row: store.ArchitectSessionRow, wanted: str | None = None) -> dict[s
         "risks": risks,
         "prompts": _prompts(compiled.document, refs),
         "stats": _stats(compiled.document),
-        "canUndo": undo_entry(row) is not None,
     }
 
 
-# --- applying and undoing --------------------------------------------------------------------------------
+# --- applying --------------------------------------------------------------------------------
 
 
 def _prompts_to_library(document: dict[str, Any], refs: dict[str, str]) -> int:
@@ -384,38 +383,3 @@ def apply(
     added = _prompts_to_library(saved, refs) if prompts_to_library else 0
     store.save_session(row)
     return {**entry, "activeSet": active_set, "promptsAdded": added}
-
-
-def undo_entry(row: store.ArchitectSessionRow) -> dict[str, Any] | None:
-    """The last application, if it changed an existing network and is not undone yet.
-
-    Only the last one: an older one no longer matches the network's revision.
-    """
-    entry = row.applied[-1] if row.applied else None
-    if not entry or entry.get("undone") or entry.get("mode") != "update":
-        return None
-    return entry if entry.get("changed") and entry.get("previousVersion") else None
-
-
-def undo(row: store.ArchitectSessionRow) -> dict[str, Any]:
-    """E-17: the version before the last change comes back as a new version."""
-    from app.networks.service import restore_version
-
-    entry = undo_entry(row)
-    if entry is None:
-        raise AppError("architect.undo.nothing", status_code=400)
-    restored = restore_version(str(entry["networkId"]), int(entry["previousVersion"]), base_revision=entry.get("revision"))
-    entry["undone"] = True
-    entry["undoneAs"] = restored.get("version")
-    source = row.source or {}
-    if source.get("networkId") == entry["networkId"]:
-        row.source = {
-            **source,
-            "version": restored.get("version"),
-            "revision": restored.get("revision"),
-            "base": _base_of(restored),
-            "loadedAt": utc_now(),
-        }
-    row.updated_at = utc_now()
-    store.save_session(row)
-    return {"networkId": entry["networkId"], "version": restored.get("version"), "restoredFrom": entry["previousVersion"]}

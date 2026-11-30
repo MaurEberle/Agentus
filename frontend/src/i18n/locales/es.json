@@ -2675,7 +2675,7 @@
       "prompts": "Añadir prompts a la biblioteca ({{count}})",
       "openEditor": "Abrir después en el editor",
       "versionNoteCreate": "La red empieza en la versión 1, origen «Arquitecto».",
-      "versionNoteUpdate": "Se guarda como versión nueva con origen «Arquitecto». El estado anterior queda como versión; «Deshacer última aplicación» lo recupera.",
+      "versionNoteUpdate": "Se guarda como versión nueva con origen «Arquitecto». El estado anterior queda como versión; en el editor lo recuperas en Versiones.",
       "nothing": "El borrador coincide con el estado guardado; no hay nada que aplicar.",
       "create": "Crear",
       "update": "Aplicar cambios",
@@ -2690,12 +2690,6 @@
         "architect_busy": "El arquitecto aún está respondiendo. Espera a que termine.",
         "networks_notFound": "La red ya no existe."
       }
-    },
-    "undo": {
-      "button": "Deshacer última aplicación",
-      "done": "Versión {{from}} restaurada como versión {{version}}",
-      "conflict": "La red cambió desde la aplicación. Restaura estados anteriores desde las versiones en el editor.",
-      "gone": "La versión anterior al cambio se eliminó, así que ya no se puede deshacer. Los estados anteriores están en el editor, en las versiones."
     },
     "diff": {
       "title": "Cambios desde la versión {{version}}",
@@ -2766,7 +2760,10 @@
       "placeholder": "¿Qué debe hacer tu red?",
       "startFirst": "Primero inicia la sesión.",
       "stop": "Detener",
-      "send": "Enviar"
+      "send": "Enviar",
+      "thinking": "Pensando",
+      "seconds_one": "{{count}} s",
+      "seconds_other": "{{count}} s"
     },
     "examples": {
       "coding": "Un equipo de programación local con pruebas",
@@ -2899,9 +2896,18 @@
         "readIn": "Cargada",
         "applied": "Aplicado",
         "created": "creada como «{{name}}» (versión {{version}})",
-        "updated": "«{{name}}» cambiada (versión {{version}})",
-        "undone": "deshecho"
+        "updated": "«{{name}}» cambiada (versión {{version}})"
       }
+    },
+    "settings": "Ajustes del arquitecto",
+    "settingsShort": "Ajustes",
+    "network": {
+      "title": "Red",
+      "name": "Nombre de la red",
+      "description": "Descripción de la red",
+      "namePlaceholder": "Nombre de la red",
+      "descriptionPlaceholder": "Qué hace la red, en una o dos frases",
+      "saveFailed": "No se pudo guardar el nombre o la descripción."
     }
   },
   "markdown": {

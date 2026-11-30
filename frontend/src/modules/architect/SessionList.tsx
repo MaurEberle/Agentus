@@ -16,15 +16,10 @@ function SessionHoverCard({ item, running }: { item: SessionSummary; running: bo
       : t('architect.source.template', { name: item.readIn.name })
     : '';
   const applied = item.lastApplied?.name
-    ? [
-        t(item.lastApplied.mode === 'update' ? 'architect.sessions.card.updated' : 'architect.sessions.card.created', {
-          name: item.lastApplied.name,
-          version: item.lastApplied.version ?? '',
-        }),
-        item.lastApplied.undone ? t('architect.sessions.card.undone') : '',
-      ]
-        .filter(Boolean)
-        .join(' · ')
+    ? t(item.lastApplied.mode === 'update' ? 'architect.sessions.card.updated' : 'architect.sessions.card.created', {
+        name: item.lastApplied.name,
+        version: item.lastApplied.version ?? '',
+      })
     : '';
   const rows: [string, string][] = [
     [t('architect.sessions.card.state'), running ? t('architect.session.running') : t('architect.sessions.card.ended')],

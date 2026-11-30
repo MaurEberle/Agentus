@@ -261,7 +261,15 @@ def apply_draft(ctx: ToolContext, draft: dict[str, Any]) -> dict[str, Any]:
 
 
 def _draft_set(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
-    result = apply_draft(ctx, args.get("draft") if isinstance(args.get("draft"), dict) else args)
+    raw = args.get("draft") if isinstance(args.get("draft"), dict) else args
+    previous = ctx.session.draft or {}
+    if isinstance(raw, dict):
+        # A name or description set before (the user edits them above the brief) stays unless replaced.
+        raw = dict(raw)
+        for key in ("name", "description"):
+            if not str(raw.get(key) or "").strip() and str(previous.get(key) or "").strip():
+                raw[key] = previous[key]
+    result = apply_draft(ctx, raw)
     return ToolResult(_json(result), *_draft_summary(result))
 
 

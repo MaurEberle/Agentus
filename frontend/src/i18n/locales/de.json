@@ -2675,7 +2675,7 @@
       "prompts": "Prompts in die Bibliothek übernehmen ({{count}})",
       "openEditor": "Danach im Editor öffnen",
       "versionNoteCreate": "Das Netz beginnt mit Version 1, Quelle „Architekt“.",
-      "versionNoteUpdate": "Gespeichert wird als neue Version mit Quelle „Architekt“. Der bisherige Stand bleibt als Version erhalten; „Letzte Übernahme rückgängig“ holt ihn zurück.",
+      "versionNoteUpdate": "Gespeichert wird als neue Version mit Quelle „Architekt“. Der bisherige Stand bleibt als Version erhalten; im Editor holst du ihn unter Versionen zurück.",
       "nothing": "Der Entwurf entspricht dem gespeicherten Stand; es gibt nichts zu übernehmen.",
       "create": "Anlegen",
       "update": "Änderungen übernehmen",
@@ -2690,12 +2690,6 @@
         "architect_busy": "Der Architekt antwortet noch. Warte, bis er fertig ist.",
         "networks_notFound": "Das Netz gibt es nicht mehr."
       }
-    },
-    "undo": {
-      "button": "Letzte Übernahme rückgängig",
-      "done": "Version {{from}} wiederhergestellt als Version {{version}}",
-      "conflict": "Das Netz wurde seit der Übernahme geändert. Frühere Stände stellst du im Editor über die Versionen wieder her.",
-      "gone": "Die Version vor der Übernahme wurde gelöscht; rückgängig machen geht nicht mehr. Frühere Stände findest du im Editor unter den Versionen."
     },
     "diff": {
       "title": "Änderungen gegenüber Version {{version}}",
@@ -2766,7 +2760,10 @@
       "placeholder": "Was soll dein Netz tun?",
       "startFirst": "Starte zuerst die Sitzung.",
       "stop": "Stopp",
-      "send": "Senden"
+      "send": "Senden",
+      "thinking": "Denkt nach",
+      "seconds_one": "{{count}} s",
+      "seconds_other": "{{count}} s"
     },
     "examples": {
       "coding": "Ein lokales Coding-Team mit Tests",
@@ -2899,9 +2896,18 @@
         "readIn": "Eingelesen",
         "applied": "Übernommen",
         "created": "angelegt als „{{name}}“ (Version {{version}})",
-        "updated": "„{{name}}“ geändert (Version {{version}})",
-        "undone": "rückgängig gemacht"
+        "updated": "„{{name}}“ geändert (Version {{version}})"
       }
+    },
+    "settings": "Einstellungen des Architekten",
+    "settingsShort": "Einstellungen",
+    "network": {
+      "title": "Netz",
+      "name": "Name des Netzes",
+      "description": "Beschreibung des Netzes",
+      "namePlaceholder": "Name des Netzes",
+      "descriptionPlaceholder": "Was das Netz tut, in ein, zwei Sätzen",
+      "saveFailed": "Name oder Beschreibung konnten nicht gespeichert werden."
     }
   },
   "markdown": {

@@ -1,12 +1,12 @@
 import { useMemo } from 'react';
-import { ChevronDown, CircleAlert, EyeOff, FileInput, Info, PackageCheck, Undo2 } from 'lucide-react';
+import { ChevronDown, CircleAlert, EyeOff, FileInput, Info, PackageCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
-import { undoable, type ArchitectCheck, type ArchitectState } from '@/modules/architect/api';
+import type { ArchitectCheck, ArchitectState } from '@/modules/architect/api';
 import { DiffList } from '@/modules/network/versions/DiffList';
 import type { ValidationIssue } from '@/modules/network/model/document';
 import { DocumentGraph, type NodeMark } from '@/modules/networks/detail/ReadonlyGraph';
@@ -57,10 +57,8 @@ function CheckBadge({ check }: { check: ArchitectCheck }) {
 type Actions = {
   /** No session picked: nothing to read in or close. */
   disabled: boolean;
-  undoBusy: boolean;
   onLoad: () => void;
   onClose: () => void;
-  onUndo: () => void;
 };
 
 function SourceLine({ state }: { state: ArchitectState }) {
@@ -138,8 +136,6 @@ export function DraftPanel({
     for (const item of state?.diff?.changed ?? []) out[item.id] = 'changed';
     return out;
   }, [state?.diff]);
-  const lastUndoable = undoable(state?.applied);
-
   const loadButton = (
     <Button type="button" size="sm" variant="outline" disabled={actions.disabled} onClick={actions.onLoad}>
       <FileInput className="size-3.5" aria-hidden />
@@ -147,7 +143,8 @@ export function DraftPanel({
     </Button>
   );
 
-  if (!document || !state?.draft) {
+  // Name and description alone (set above the brief) are no draft to show yet.
+  if (!document || !state?.draft?.nodes?.length) {
     return (
       <section className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-4 text-center text-sm text-muted-foreground">
         <p>{t('architect.draft.empty')}</p>
@@ -163,17 +160,15 @@ export function DraftPanel({
           {check ? <CheckBadge check={check} /> : null}
         </div>
         <SourceLine state={state} />
-        <div className="flex flex-wrap gap-2">
-          {loadButton}
-          {lastUndoable ? (
-            <Button type="button" size="sm" variant="outline" loading={actions.undoBusy} disabled={actions.disabled} onClick={actions.onUndo}>
-              <Undo2 className="size-3.5" aria-hidden />
-              {t('architect.undo.button')}
-            </Button>
-          ) : null}
-          <Button type="button" size="sm" className="ms-auto" disabled={actions.disabled || !check?.ok} onClick={actions.onClose}>
-            <PackageCheck className="size-3.5" aria-hidden />
-            {t('architect.closing.button')}
+        {/* Equal halves while both labels fit; in a narrow column one below the other, full width. */}
+        <div className="mt-1 grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-2">
+          <Button type="button" size="sm" variant="outline" className="w-full min-w-0" disabled={actions.disabled} onClick={actions.onLoad}>
+            <FileInput className="size-3.5 shrink-0" aria-hidden />
+            <span className="truncate">{t('architect.load.button')}</span>
+          </Button>
+          <Button type="button" size="sm" className="w-full min-w-0" disabled={actions.disabled || !check?.ok} onClick={actions.onClose}>
+            <PackageCheck className="size-3.5 shrink-0" aria-hidden />
+            <span className="truncate">{t('architect.closing.button')}</span>
           </Button>
         </div>
       </header>

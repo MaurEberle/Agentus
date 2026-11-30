@@ -40,7 +40,7 @@ export type SessionSummary = {
   draftName?: string | null;
   draftNodes?: number | null;
   readIn?: { name?: string | null; purpose?: LoadPurpose | null; version?: number | null } | null;
-  lastApplied?: { name?: string | null; mode?: 'create' | 'update' | null; version?: number | null; undone?: boolean } | null;
+  lastApplied?: { name?: string | null; mode?: 'create' | 'update' | null; version?: number | null } | null;
   /** Only in the list. */
   messageCount?: number;
 };
@@ -68,8 +68,6 @@ export type AppliedEntry = {
   previousVersion: number | null;
   changed: boolean;
   at: string;
-  undone?: boolean;
-  undoneAs?: number;
 };
 
 export type { DiffEdge, NetworkDiff } from '@/modules/network/model/diff';
@@ -114,17 +112,9 @@ export type ClosingPreview = {
   risks: ArchitectProblem[];
   prompts: { id: string; ref?: string; name?: string; chars: number }[];
   stats: { counts: Record<string, number>; models: string[]; tools: string[]; edges: number };
-  canUndo: boolean;
 };
 
 export type ApplyResult = AppliedEntry & { activeSet: boolean; promptsAdded: number; session: SessionDetail };
-
-/** The last application, if it changed a network and can still be taken back (E-17). */
-export function undoable(applied: AppliedEntry[] | undefined): AppliedEntry | null {
-  const last = applied && applied.length > 0 ? applied[applied.length - 1] : null;
-  if (!last || last.undone || last.mode !== 'update' || !last.changed || !last.previousVersion) return null;
-  return last;
-}
 
 export type ModelCheck = {
   ok: boolean;
@@ -242,7 +232,10 @@ export async function abortSession(id: string) {
   await apiFetch(`/architect/sessions/${id}/abort`, { method: 'POST' });
 }
 
-export async function patchSession(id: string, body: { title?: string; brief?: Brief }) {
+export async function patchSession(
+  id: string,
+  body: { title?: string; brief?: Brief; network?: { name?: string; description?: string } },
+) {
   const detail = await apiFetch<SessionDetail>(`/architect/sessions/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
   queryClient.setQueryData(architectKeys.session(id), detail);
   await queryClient.invalidateQueries({ queryKey: architectKeys.sessions });
@@ -309,16 +302,6 @@ export async function applySession(
     useAppStore.getState().hydrateSession(await getSession());
     void queryClient.invalidateQueries({ queryKey: ['session'] });
   }
-  return result;
-}
-
-export async function undoSession(id: string) {
-  const result = await apiFetch<{ networkId: string; version: number; restoredFrom: number; session: SessionDetail }>(
-    `/architect/sessions/${id}/undo`,
-    { method: 'POST' },
-  );
-  storeDetail(id, result.session);
-  await afterNetworkWrite(result.networkId);
   return result;
 }
 

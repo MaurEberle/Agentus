@@ -1,4 +1,4 @@
-"""Reading in, closing dialog, applying and undoing (fix/netz-architekt/entwurf.md, 7.3 and 15)."""
+"""Reading in, closing dialog and applying (fix/netz-architekt/entwurf.md, 7.3 and 15)."""
 
 from __future__ import annotations
 
@@ -67,7 +67,7 @@ def test_reading_back_and_compiling_again_gives_the_same_document(client, monkey
     assert diff_documents(stored, again.document)["empty"] is True
 
 
-def test_change_is_saved_only_on_apply_and_can_be_undone(client, monkeypatch) -> None:
+def test_change_is_saved_only_on_apply(client, monkeypatch) -> None:
     _installed(monkeypatch)
     stored = _network(client)
     row = sessions.create("ollama", "qwen3:14b", None)
@@ -85,7 +85,7 @@ def test_change_is_saved_only_on_apply_and_can_be_undone(client, monkeypatch) ->
     agent_id = _agent(stored)["id"]
     assert preview["mode"] == "update" and preview["summary"] == "Kürzere Antworten."
     assert preview["diff"]["changed"] == [{"id": agent_id, "fields": ["systemPrompt"]}]
-    assert preview["target"]["version"] == 1 and preview["changedSince"] is False and preview["canUndo"] is False
+    assert preview["target"]["version"] == 1 and preview["changedSince"] is False
 
     applied = client.post(_url(row.id, "apply"), json={}).json()
     assert (applied["mode"], applied["version"], applied["previousVersion"]) == ("update", 2, 1)
@@ -97,10 +97,8 @@ def test_change_is_saved_only_on_apply_and_can_be_undone(client, monkeypatch) ->
     newest = client.get(f"/api/networks/{stored['id']}/versions").json()["items"][0]
     assert (newest["source"], newest["note"]) == ("architect", "Kette")
 
-    undone = client.post(_url(row.id, "undo")).json()
-    assert (undone["version"], undone["restoredFrom"]) == (3, 1)
-    assert _agent(client.get(f"/api/networks/{stored['id']}").json())["data"]["systemPrompt"] == "Schreibe."
-    assert client.post(_url(row.id, "undo")).json()["messageKey"] == "architect.undo.nothing"
+    # Taking a change back is a version restore in the editor; the architect has no undo of its own.
+    assert client.post(_url(row.id, "undo")).status_code == 404
 
 
 def test_conflicts_and_a_running_network_are_refused(client, monkeypatch) -> None:
@@ -144,7 +142,6 @@ def test_a_template_becomes_a_new_network(client, monkeypatch) -> None:
     assert client.get(f"/api/networks/{stored['id']}").json()["name"] == "Kette"
     # Further changes go to the new network.
     assert applied["session"]["source"] == {**applied["session"]["source"], "purpose": "change", "networkId": applied["networkId"]}
-    assert client.post(_url(row.id, "undo")).status_code == 400  # creating is not undone here
 
 
 def test_create_with_prompts_and_active_network(client, monkeypatch) -> None:
@@ -226,3 +223,28 @@ def test_new_nodes_in_a_read_in_network_do_not_overlap(client, monkeypatch) -> N
         apart_x = position["x"] + width <= new_pos["x"] or new_pos["x"] + new_w <= position["x"]
         apart_y = position["y"] + height <= new_pos["y"] or new_pos["y"] + new_h <= position["y"]
         assert apart_x or apart_y, (node_id, position, new_pos)
+
+
+def test_name_and_description_are_set_by_the_user_and_kept_by_the_architect(client, monkeypatch) -> None:
+    from app.architect.prompt import _state
+
+    _installed(monkeypatch)
+    row = sessions.create("ollama", "qwen3:14b", None)
+    head = client.patch(f"/api/architect/sessions/{row.id}", json={"network": {"name": "  Geschichten  ", "description": "Schreibt Geschichten."}})
+    assert head.status_code == 200
+    body = head.json()
+    assert (body["draft"]["name"], body["draft"]["description"], body["draft"]["nodes"]) == ("Geschichten", "Schreibt Geschichten.", [])
+    # The architect sees the head before the first node, and draft_set without a name keeps it.
+    assert "Geschichten" in _state({}, store.get_session(row.id).draft, None)
+    draft = {key: value for key, value in DRAFT.items() if key not in ("name", "description")}
+    _tool(row.id, "draft_set", draft)
+    kept = store.get_session(row.id).draft
+    assert kept["name"] == "Geschichten" and kept["description"] == "Schreibt Geschichten." and kept["nodes"]
+    # Only the name changes; nodes and description stay.
+    renamed = client.patch(f"/api/architect/sessions/{row.id}", json={"network": {"name": "Märchen"}}).json()["draft"]
+    assert renamed["name"] == "Märchen" and renamed["description"] == "Schreibt Geschichten." and len(renamed["nodes"]) == len(kept["nodes"])
+    # An empty head without nodes is no draft.
+    empty = sessions.create("ollama", "qwen3:14b", None)
+    client.patch(f"/api/architect/sessions/{empty.id}", json={"network": {"name": "x"}})
+    cleared = client.patch(f"/api/architect/sessions/{empty.id}", json={"network": {"name": "", "description": ""}}).json()
+    assert cleared["draft"] is None

@@ -55,9 +55,16 @@ class SendBody(ApiModel):
     locale: str | None = None
 
 
+class NetworkHeadBody(ApiModel):
+    name: str | None = None
+    description: str | None = None
+
+
 class PatchBody(ApiModel):
     title: str | None = None
     brief: dict[str, Any] | None = None
+    # Name and description of the network the draft becomes, set above the brief.
+    network: NetworkHeadBody | None = None
 
 
 class LoadBody(ApiModel):
@@ -102,7 +109,6 @@ def _summary(row: store.ArchitectSessionRow, messages: int | None = None) -> dic
                 "name": applied.get("name"),
                 "mode": applied.get("mode"),
                 "version": applied.get("version"),
-                "undone": bool(applied.get("undone")),
             }
             if applied
             else None
@@ -197,6 +203,17 @@ def patch_session(session_id: str, body: PatchBody) -> dict[str, Any]:
             for key, value in body.brief.items()
             if key in BRIEF_FIELDS and str(value or "").strip()
         }
+    if body.network is not None:
+        from app.architect.draft import empty_draft
+
+        draft = dict(row.draft) if row.draft else empty_draft()
+        if body.network.name is not None:
+            draft["name"] = body.network.name.strip()[:120]
+        if body.network.description is not None:
+            draft["description"] = body.network.description.strip()[:2000]
+        # Before the first node a draft only carries the head; an empty head is no draft at all.
+        empty = not draft.get("nodes") and not draft.get("name") and not draft.get("description")
+        row.draft = None if empty else draft
     store.save_session(row)
     return _detail(row)
 
@@ -275,13 +292,6 @@ def post_apply(session_id: str, body: ApplyBody) -> dict[str, Any]:
     result = closing.apply(
         row, mode=body.mode, set_active=body.set_active, prompts_to_library=body.prompts_to_library, force=body.force
     )
-    return {**result, "session": _detail(row)}
-
-
-@router.post("/architect/sessions/{session_id}/undo")
-def post_undo(session_id: str) -> dict[str, Any]:
-    row = closing.idle_session(session_id)
-    result = closing.undo(row)
     return {**result, "session": _detail(row)}
 
 

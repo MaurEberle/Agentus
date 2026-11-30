@@ -155,7 +155,6 @@ ROUTES: tuple[ContractRoute, ...] = (
     ContractRoute("POST", "/api/architect/sessions/:id/proposal/dismiss", ARCHITECT),
     ContractRoute("GET", "/api/architect/sessions/:id/closing", ARCHITECT),
     ContractRoute("POST", "/api/architect/sessions/:id/apply", ARCHITECT),
-    ContractRoute("POST", "/api/architect/sessions/:id/undo", ARCHITECT),
 )
 
 # include_all module → owner tag

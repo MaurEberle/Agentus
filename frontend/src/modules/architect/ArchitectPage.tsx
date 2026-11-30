@@ -26,7 +26,6 @@ import {
   startSession,
   stopSession,
   StartRefused,
-  undoSession,
   useArchitectStatusQuery,
   useSessionQuery,
   useSessionsQuery,
@@ -91,7 +90,7 @@ export function ArchitectPage() {
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [closingOpen, setClosingOpen] = useState(false);
   const [loadOpen, setLoadOpen] = useState(false);
-  const [workBusy, setWorkBusy] = useState<'load' | 'undo' | 'dismiss' | null>(null);
+  const [workBusy, setWorkBusy] = useState<'load' | 'dismiss' | null>(null);
   const handle = useRef<{ abort: () => void } | null>(null);
 
   // Open the running session, else the latest one; an empty chat from "Neu" stays empty.
@@ -163,10 +162,15 @@ export function ArchitectPage() {
     }
   }
 
-  async function saveBrief(field: BriefField, value: string) {
+  async function saveBrief(values: Partial<Record<BriefField, string>>) {
     const id = await ensureSession();
     const brief = queryClient.getQueryData<SessionDetail>(architectKeys.session(id))?.brief ?? picked?.brief ?? {};
-    await patchSession(id, { brief: { ...brief, [field]: value } });
+    await patchSession(id, { brief: { ...brief, ...values } });
+  }
+
+  /** Name and description of the network to be; before the first node they make a draft of their own. */
+  async function saveNetwork(head: { name?: string; description?: string }) {
+    await patchSession(await ensureSession(), { network: head });
   }
 
   async function stop() {
@@ -272,34 +276,6 @@ export function ArchitectPage() {
     }
   }
 
-  async function undo() {
-    if (!selectedId) return;
-    setWorkBusy('undo');
-    try {
-      const result = await undoSession(selectedId);
-      notify({
-        titleKey: 'architect.undo.done',
-        values: { from: String(result.restoredFrom), version: String(result.version) },
-        variant: 'success',
-      });
-    } catch (caught) {
-      const key = caught instanceof ApiError ? caught.messageKey : undefined;
-      notify({
-        titleKey:
-          key === 'networks.conflict'
-            ? 'architect.undo.conflict'
-            : key === 'networks.versionNotFound'
-              ? 'architect.undo.gone'
-              : key === 'run.busy'
-                ? 'architect.closing.running'
-                : 'architect.failed',
-        variant: 'error',
-      });
-    } finally {
-      setWorkBusy(null);
-    }
-  }
-
   async function exportMarkdown(id: string) {
     const exported = await exportSession(id);
     await saveExportFile(exported.name, new Blob([exported.markdown], { type: 'text/markdown' })).catch(() => false);
@@ -384,16 +360,15 @@ export function ArchitectPage() {
               draft={state?.draft ?? null}
               editable={!sending && workBusy === null}
               onSave={saveBrief}
+              onSaveNetwork={saveNetwork}
             />
             <DraftPanel
               state={state}
               layoutWidth={share}
               actions={{
                 disabled: sending || workBusy !== null,
-                undoBusy: workBusy === 'undo',
                 onLoad: () => setLoadOpen(true),
                 onClose: () => setClosingOpen(true),
-                onUndo: () => void undo(),
               }}
             />
           </div>

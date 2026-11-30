@@ -245,7 +245,7 @@ def test_the_session_list_carries_what_the_hover_card_shows(client) -> None:
     assert full["goal"] == "Kindergeschichten im Stil von Wilhelm Busch"
     assert (full["draftName"], full["draftNodes"]) == ("Max und Moritz", 2)
     assert full["readIn"] == {"name": "Vorlage", "purpose": "template", "version": 3}
-    assert full["lastApplied"] == {"name": "Max und Moritz", "mode": "create", "version": 1, "undone": False}
+    assert full["lastApplied"] == {"name": "Max und Moritz", "mode": "create", "version": 1}
     bare = items[empty.id]
     assert bare["messageCount"] == 0 and bare["goal"] is None and bare["draftName"] is None
     assert bare["readIn"] is None and bare["lastApplied"] is None

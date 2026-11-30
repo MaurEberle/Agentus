@@ -10,11 +10,14 @@ El arquitecto nunca arranca solo. En el módulo **Arquitecto** eliges proveedor,
 - **GPU:** solo arranca si el modelo (y un modelo de embeddings local para los ejemplos) cabe en la memoria de vídeo libre. Si memoria de vídeo y RAM juntas bastan, la aplicación ofrece **Iniciar de todos modos (lento)**.
 - **Si una red está en ejecución**, la aplicación avisa claramente antes de arrancar.
 - **Chat de ayuda:** si arquitecto y chat de ayuda funcionan ambos en local, el chat de ayuda se pausa durante la sesión. El arquitecto tiene prioridad.
+- Mientras el arquitecto prepara una respuesta, el chat muestra **Pensando**, tras unos segundos con el tiempo transcurrido.
+- **Ajustes** arriba a la derecha abre los ajustes del arquitecto: búsqueda web, ejemplos, rutas de carpetas para modelos en la nube y límites.
 - **Terminar sesión** detiene una respuesta en curso y descarga el modelo de Ollama. Tras **15 minutos** sin entrada la sesión termina sola; chat, ficha y borrador se conservan, continuar la reinicia.
 
 ## Ficha y borrador
 
-- **Ficha:** objetivo, entrada, resultado, fuentes, local o nube, herramientas, límites, cada campo como entrada desplegable. El arquitecto la rellena en la conversación; con el lápiz cambias un campo (Ctrl+Intro guarda). Debajo, **Prompts** muestra los prompts de los agentes del borrador, con formato para leer.
+- **Red:** encima de la ficha pones tú el **nombre** y la **descripción** de la red, incluso antes de que haya un borrador. El arquitecto los respeta; al salir del campo se guarda, Esc descarta.
+- **Ficha:** **objetivo** (con entrada y resultado), fuentes, local o nube, herramientas, límites, cada punto como entrada desplegable. El arquitecto la rellena en la conversación; con el lápiz cambias un campo (Ctrl+Intro guarda). Debajo, **Prompts** muestra los prompts de los agentes del borrador, con formato para leer.
 - **Borrador:** a la derecha como grafo. La insignia **válido** o **N errores** muestra la comprobación; al pulsarla se listan errores y avisos. El arquitecto corrige los errores; tras tres intentos fallidos te pregunta.
 - **Guías:** lineal, orquestador, chat de conocimiento, triaje con router. El arquitecto lee la adecuada antes de diseñar.
 
@@ -34,7 +37,7 @@ Opciones: **Marcar como activa**, **Añadir prompts a la biblioteca** (desactiva
 
 - **Si la red está en ejecución**, no se aplica nada.
 - **Si la red se guardó en otro sitio desde que se cargó**, el diálogo lo indica: **Volver a cargar** descarta el borrador, **Aplicar de todos modos** lo pone encima como versión nueva.
-- **Deshacer última aplicación** recupera la versión anterior a la aplicación, como versión nueva.
+- **Volver al estado anterior:** cada aplicación es una versión propia. En el editor recuperas el estado anterior en **Versiones**.
 
 ## Investigación
 
