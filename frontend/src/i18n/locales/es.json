@@ -2842,13 +2842,14 @@
     },
     "brief": {
       "title": "Ficha",
-      "empty": "Todavía vacía. El arquitecto la rellena en la conversación; puedes cambiar cualquier campo.",
+      "empty": "Todavía vacía. El arquitecto la rellena en la conversación; el objetivo y las fuentes puedes cambiarlos tú.",
       "goal": "Objetivo",
       "input": "Entrada",
       "output": "Resultado",
       "sources": "Fuentes",
       "deployment": "Local/nube",
       "tools": "Herramientas",
+      "models": "Modelos",
       "constraints": "Límites",
       "filled": "{{count}} de {{total}}",
       "none": "Todavía vacío.",
@@ -2862,7 +2863,24 @@
       "chars_one": "{{count}} carácter",
       "chars_other": "{{count}} caracteres",
       "promptHint": "El arquitecto cambia el prompt en la conversación; tras cerrar, también el editor.",
-      "saveFailed": "No se pudo guardar la ficha."
+      "saveFailed": "No se pudo guardar la ficha.",
+      "cards": {
+        "hint": "Los modelos y las herramientas los cambia el arquitecto en la conversación.",
+        "local": "Local",
+        "moe": "MoE",
+        "context": "{{size}} de contexto",
+        "embeddings": "Embeddings",
+        "noModel": "Sin modelo",
+        "usedBy": "Para: {{names}}",
+        "allTools": "Todas las herramientas del servidor",
+        "mcpTools_one": "{{count}} herramienta: {{names}}",
+        "mcpTools_other": "{{count}} herramientas: {{names}}",
+        "read": "leer",
+        "write": "escribir",
+        "delete": "eliminar",
+        "restricted": "restringido",
+        "unrestricted": "sin restricciones"
+      }
     },
     "draft": {
       "empty": "Todavía no hay borrador. Aparece aquí en cuanto el arquitecto lo construye, o carga una red existente.",

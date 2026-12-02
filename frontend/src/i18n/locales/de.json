@@ -2842,13 +2842,14 @@
     },
     "brief": {
       "title": "Steckbrief",
-      "empty": "Noch leer. Der Architekt füllt ihn im Gespräch; du kannst jedes Feld selbst ändern.",
+      "empty": "Noch leer. Der Architekt füllt ihn im Gespräch; Ziel und Quellen kannst du selbst ändern.",
       "goal": "Ziel",
       "input": "Eingabe",
       "output": "Ergebnis",
       "sources": "Quellen",
       "deployment": "Lokal/Cloud",
       "tools": "Werkzeuge",
+      "models": "Modelle",
       "constraints": "Rahmen",
       "filled": "{{count}} von {{total}}",
       "none": "Noch leer.",
@@ -2862,7 +2863,24 @@
       "chars_one": "{{count}} Zeichen",
       "chars_other": "{{count}} Zeichen",
       "promptHint": "Den Prompt ändert der Architekt im Gespräch; nach dem Abschließen auch der Editor.",
-      "saveFailed": "Der Steckbrief konnte nicht gespeichert werden."
+      "saveFailed": "Der Steckbrief konnte nicht gespeichert werden.",
+      "cards": {
+        "hint": "Modelle und Werkzeuge ändert der Architekt im Gespräch.",
+        "local": "Lokal",
+        "moe": "MoE",
+        "context": "{{size}} Kontext",
+        "embeddings": "Embeddings",
+        "noModel": "Kein Modell",
+        "usedBy": "Für: {{names}}",
+        "allTools": "Alle Werkzeuge des Servers",
+        "mcpTools_one": "{{count}} Werkzeug: {{names}}",
+        "mcpTools_other": "{{count}} Werkzeuge: {{names}}",
+        "read": "lesen",
+        "write": "schreiben",
+        "delete": "löschen",
+        "restricted": "eingeschränkt",
+        "unrestricted": "uneingeschränkt"
+      }
     },
     "draft": {
       "empty": "Noch kein Entwurf. Er erscheint hier, sobald der Architekt ihn baut – oder du liest ein vorhandenes Netz ein.",

@@ -366,6 +366,8 @@ export function ArchitectPage() {
                 key={selectedId ?? 'new'}
                 brief={state?.brief ?? {}}
                 draft={state?.draft ?? null}
+                document={state?.draft?.nodes?.length ? (state?.document ?? null) : null}
+                ids={state?.ids ?? {}}
                 editable={!sending && workBusy === null}
                 onSave={saveBrief}
                 onSaveNetwork={saveNetwork}

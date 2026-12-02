@@ -11,13 +11,13 @@ El arquitecto nunca arranca solo. En el módulo **Arquitecto** eliges proveedor,
 - **Si una red está en ejecución**, la aplicación avisa claramente antes de arrancar.
 - **Chat de ayuda:** si arquitecto y chat de ayuda funcionan ambos en local, el chat de ayuda se pausa durante la sesión. El arquitecto tiene prioridad.
 - Mientras el arquitecto prepara una respuesta, el chat muestra **Pensando**, tras unos segundos con el tiempo transcurrido.
-- **Ajustes** arriba a la derecha abre los ajustes del arquitecto: búsqueda web, ejemplos, rutas de carpetas para modelos en la nube y límites.
+- El **engranaje** junto a **Iniciar sesión** abre los ajustes del arquitecto: búsqueda web, ejemplos, rutas de carpetas para modelos en la nube y límites.
 - **Terminar sesión** detiene una respuesta en curso y descarga el modelo de Ollama. Tras **15 minutos** sin entrada la sesión termina sola; chat, ficha y borrador se conservan, continuar la reinicia.
 
 ## Ficha y borrador
 
 - **Red:** encima de la ficha pones tú el **nombre** y la **descripción** de la red, incluso antes de que haya un borrador. El arquitecto los respeta; al salir del campo se guarda, Esc descarta. Si no pones nada, el arquitecto da a cada borrador un nombre y una breve descripción; sin ambos el borrador no es válido. Al leer una red, aparecen primero su nombre y su descripción.
-- **Ficha:** **objetivo** (con entrada y resultado), fuentes, local o nube, herramientas, límites, cada punto como entrada desplegable. El arquitecto la rellena en la conversación; con el lápiz cambias un campo (Ctrl+Intro guarda). Debajo, **Prompts** muestra los prompts de los agentes del borrador, con formato para leer.
+- **Ficha:** **objetivo** (con entrada, resultado y límites), fuentes, modelos y herramientas, cada punto como entrada desplegable. El arquitecto la rellena en la conversación; el objetivo y las fuentes los cambias tú con el lápiz (Ctrl+Intro guarda). **Modelos** y **Herramientas** muestran como pequeñas tarjetas lo que usa el borrador, como el modelo, local o nube, MoE y contexto, el servicio de búsqueda o la carpeta; al pasar el ratón se ve qué agente los usa. Estos dos solo los cambia el arquitecto. Debajo, **Prompts** muestra los prompts de los agentes del borrador, con formato para leer.
 - **Borrador:** a la derecha como grafo. La insignia **válido** o **N errores** muestra la comprobación; al pulsarla se listan errores y avisos. El arquitecto corrige los errores; tras tres intentos fallidos te pregunta.
 - **Herramientas y servidores MCP:** el arquitecto conoce las herramientas integradas y los servidores configurados en **Ajustes → Servidores MCP**, con sus herramientas. Si varios caminos sirven para lo mismo, te pregunta antes, por ejemplo con Excel: el servidor MCP Excel escribe archivos .xlsx reales, el acceso a archivos solo texto como CSV. Un servidor desactivado hay que activarlo primero.
 - **Modelos:** el arquitecto pone el nombre exacto del modelo instalado, reconoce los modelos MoE y ajusta la longitud de contexto y el reparto entre GPU y memoria como el editor. Un modelo no instalado o que coincide con varios es un error del borrador.
@@ -54,4 +54,4 @@ El arquitecto busca redes de ejemplo que encajen con la ficha. Los ejemplos incl
 
 ## Sesiones
 
-A la izquierda están las sesiones con chat, ficha y borrador. **Nueva** abre un chat vacío: si hay una sesión en marcha, la nueva arranca enseguida con el mismo modelo, que sigue cargado; si no, eliges un modelo e inicias. **Markdown** exporta una sesión, **Borrar** la elimina; las redes creadas se conservan.
+A la izquierda están las sesiones con chat, ficha y borrador. **Nueva** abre un chat vacío: si hay una sesión en marcha, la nueva arranca enseguida con el mismo modelo, que sigue cargado; si no, eliges un modelo e inicias. El **icono de descarga** exporta una sesión como Markdown, la **papelera** la elimina; las redes creadas se conservan.

@@ -9,7 +9,9 @@ import { ApiError } from '@/api/client';
 import { notify } from '@/lib/notifications';
 import { cn } from '@/lib/utils';
 import type { Brief, BriefField, Draft } from '@/modules/architect/api';
+import { modelCards, toolCards, type BriefCard } from '@/modules/architect/briefCards';
 import { useArchitectUi } from '@/modules/architect/store';
+import type { AgentNetworkDocument } from '@/modules/network/model/document';
 
 /** How a field shows when open: prose as Markdown, short values as plain text. */
 type FieldView = 'markdown' | 'text';
@@ -24,15 +26,16 @@ const VIEW: Record<BriefField, FieldView> = {
 };
 
 /**
- * The brief's entries. Input and result belong to the goal (what goes in, what comes out); the
- * architect still records them apart, the brief shows them as parts of one entry.
+ * The brief's entries. Input, result and limits belong to the goal (what goes in, what comes
+ * out, within which frame); the architect still records them apart, the brief shows them as parts
+ * of one entry. Models and tools show what the draft uses as cards; only the architect changes
+ * them, its brief text stays as a note.
  */
-const ENTRIES: { id: string; fields: BriefField[] }[] = [
-  { id: 'goal', fields: ['goal', 'input', 'output'] },
+const ENTRIES: { id: string; fields: BriefField[]; cards?: 'models' | 'tools' }[] = [
+  { id: 'goal', fields: ['goal', 'input', 'output', 'constraints'] },
   { id: 'sources', fields: ['sources'] },
-  { id: 'deployment', fields: ['deployment'] },
-  { id: 'tools', fields: ['tools'] },
-  { id: 'constraints', fields: ['constraints'] },
+  { id: 'models', fields: ['deployment'], cards: 'models' },
+  { id: 'tools', fields: ['tools'], cards: 'tools' },
 ];
 
 /** The backend keeps 1000 characters per field. */
@@ -226,6 +229,43 @@ function EntryBody({
   );
 }
 
+/** Small cards: icon, name, what is set; the tooltip adds who uses it. */
+function CardList({ cards, label }: { cards: BriefCard[]; label: string }) {
+  return (
+    <ul className="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-1.5" aria-label={label}>
+      {cards.map((card) => {
+        const Icon = card.icon;
+        return (
+          <li key={card.key} className="flex min-w-0 items-center gap-2 rounded-md border bg-card px-2 py-1.5" title={card.tooltip}>
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+              <Icon className="size-4" aria-hidden />
+            </span>
+            <span className="grid min-w-0">
+              <span className="truncate text-sm font-medium leading-5">{card.title}</span>
+              {card.detail ? <span className="truncate text-xs text-muted-foreground">{card.detail}</span> : null}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Models or tools of the draft as cards, read only; the architect's brief text follows as a note. */
+function CardsBody({ cards, note, label }: { cards: BriefCard[]; note: string; label: string }) {
+  const { t } = useTranslation();
+  return (
+    <div className="grid gap-2">
+      {cards.length ? <CardList cards={cards} label={label} /> : null}
+      {note ? (
+        <p className={cn('whitespace-pre-wrap break-words', cards.length ? 'text-xs text-muted-foreground' : 'text-sm leading-6')}>{note}</p>
+      ) : null}
+      {!cards.length && !note ? <p className="text-sm text-muted-foreground">{t('architect.brief.none')}</p> : null}
+      <p className="text-xs text-muted-foreground">{t('architect.brief.cards.hint')}</p>
+    </div>
+  );
+}
+
 /** Name and description of the network the draft becomes; the closing dialog saves them. */
 function NetworkHead({
   name,
@@ -325,12 +365,17 @@ function NetworkHead({
 export function BriefPanel({
   brief,
   draft,
+  document,
+  ids,
   editable,
   onSave,
   onSaveNetwork,
 }: {
   brief: Brief;
   draft: Draft | null;
+  /** The compiled draft: the cards read the values the draft leaves at the catalog's. */
+  document: AgentNetworkDocument | null;
+  ids: Record<string, string>;
   /** False while the architect answers: its turn would overwrite the edit. */
   editable: boolean;
   /** Saves brief fields; an empty chat gets its session first. */
@@ -344,9 +389,12 @@ export function BriefPanel({
   const prompts = (draft?.nodes ?? [])
     .map((node) => ({ node, text: typeof node.data?.systemPrompt === 'string' ? node.data.systemPrompt.trim() : '' }))
     .filter((item) => item.text);
-  const ids = [...ENTRIES.map((entry) => entry.id), ...prompts.map((item) => `prompt:${item.node.ref}`)];
-  const allOpen = ids.every((id) => openIds.includes(id));
-  const filled = ENTRIES.filter((entry) => entry.fields.some((field) => (brief[field] ?? '').trim())).length;
+  const entryIds = [...ENTRIES.map((entry) => entry.id), ...prompts.map((item) => `prompt:${item.node.ref}`)];
+  const allOpen = entryIds.every((id) => openIds.includes(id));
+  const cards = { models: modelCards(document, draft, ids, t), tools: toolCards(document, draft, ids, t) };
+  const filled = ENTRIES.filter(
+    (entry) => (entry.cards && cards[entry.cards].length > 0) || entry.fields.some((field) => (brief[field] ?? '').trim()),
+  ).length;
 
   function toggle(id: string) {
     setOpenIds(openIds.includes(id) ? openIds.filter((item) => item !== id) : [...openIds, id]);
@@ -366,7 +414,7 @@ export function BriefPanel({
             className="ms-auto size-6"
             aria-label={allOpen ? t('architect.brief.collapseAll') : t('architect.brief.expandAll')}
             title={allOpen ? t('architect.brief.collapseAll') : t('architect.brief.expandAll')}
-            onClick={() => setOpenIds(allOpen ? [] : ids)}
+            onClick={() => setOpenIds(allOpen ? [] : entryIds)}
           >
             {allOpen ? <ChevronsDownUp className="size-3.5" aria-hidden /> : <ChevronsUpDown className="size-3.5" aria-hidden />}
           </Button>
@@ -375,16 +423,27 @@ export function BriefPanel({
         <ul className="border-t">
           {ENTRIES.map((entry) => {
             const first = entry.fields.map((field) => brief[field] ?? '').find((value) => value.trim()) ?? '';
+            const label = t(`architect.brief.${entry.id}`);
+            const entryCards = entry.cards ? cards[entry.cards] : [];
+            const preview = entryCards.length
+              ? entryCards.map((card) => card.title).join(' · ')
+              : first
+                ? previewOf(first)
+                : <span className="text-muted-foreground">—</span>;
             return (
               <Entry
                 key={entry.id}
                 id={entry.id}
-                label={t(`architect.brief.${entry.id}`)}
-                preview={first ? previewOf(first) : <span className="text-muted-foreground">—</span>}
+                label={label}
+                preview={preview}
                 open={openIds.includes(entry.id)}
                 onToggle={() => toggle(entry.id)}
               >
-                <EntryBody fields={entry.fields} brief={brief} editable={editable} onSave={onSave} />
+                {entry.cards ? (
+                  <CardsBody cards={entryCards} note={first.trim()} label={label} />
+                ) : (
+                  <EntryBody fields={entry.fields} brief={brief} editable={editable} onSave={onSave} />
+                )}
               </Entry>
             );
           })}

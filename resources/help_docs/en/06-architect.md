@@ -11,13 +11,13 @@ The architect never starts by itself. In the **Architect** module, pick provider
 - **If a network is running**, the app warns clearly before it starts.
 - **Help chatbot:** If architect and help chat both run locally, the help chat pauses during the session. The architect has priority.
 - While the architect works on an answer, the chat shows **Thinking**, after a few seconds with the time passed.
-- **Settings** at the top right opens the architect's settings: web search, examples, folder paths for cloud models and limits.
+- The **gear** next to **Start session** opens the architect's settings: web search, examples, folder paths for cloud models and limits.
 - **End session** stops an answer in progress and unloads the Ollama model. After **15 minutes** without input the session ends by itself; chat, brief and draft stay, continuing starts it again.
 
 ## Brief and draft
 
 - **Network:** above the brief you set the network's **name** and **description** yourself, even before there is a draft. The architect keeps them; leaving the field saves, Esc discards. If you set nothing, the architect gives every draft a name and a short description itself; without both the draft is not valid. When you read a network in, its own name and description are filled in first.
-- **Brief:** **goal** (with input and result), sources, local or cloud, tools, constraints, each an entry of its own to expand. The architect fills it in during the conversation; the pencil lets you edit a field (Ctrl+Enter saves). Below, **Prompts** shows the agents' prompts from the draft, formatted for reading.
+- **Brief:** **goal** (with input, result and constraints), sources, models and tools, each an entry of its own to expand. The architect fills it in during the conversation; you edit goal and sources yourself with the pencil (Ctrl+Enter saves). **Models** and **Tools** show what the draft uses as small cards, such as the model, local or cloud, MoE and context, the search service or folder; hovering shows which agent uses them. Only the architect changes these two. Below, **Prompts** shows the agents' prompts from the draft, formatted for reading.
 - **Draft:** shown on the right as a graph. The badge **valid** or **N errors** shows the check; clicking it lists errors and hints. The architect fixes errors itself; after three failed tries it asks you.
 - **Tools and MCP servers:** the architect knows the built-in tools and the servers set up under **Settings → MCP servers**, with their tools. When several ways can do the same, it asks you first, for example for Excel: the Excel MCP server writes real .xlsx files, file access only plain text such as CSV. A server that is switched off has to be switched on first.
 - **Models:** the architect enters the exact name of the installed model, recognizes MoE models and sets the context length and the split between GPU and system memory the way the editor does. A model that is not installed or matches several is an error in the draft.
@@ -54,4 +54,4 @@ The architect looks for example networks that match the brief. Shipped examples 
 
 ## Sessions
 
-Sessions are listed on the left with chat, brief and draft. **New** opens an empty chat: if a session is running, the new one starts right away on the same model, which stays loaded; otherwise you pick a model and start. **Markdown** exports a session, **Delete** removes it; networks it created stay.
+Sessions are listed on the left with chat, brief and draft. **New** opens an empty chat: if a session is running, the new one starts right away on the same model, which stays loaded; otherwise you pick a model and start. The **download icon** exports a session as Markdown, the **trash can** deletes it; networks it created stay.

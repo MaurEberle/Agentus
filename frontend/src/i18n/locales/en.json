@@ -2842,13 +2842,14 @@
     },
     "brief": {
       "title": "Brief",
-      "empty": "Still empty. The architect fills it in conversation; you can change every field yourself.",
+      "empty": "Still empty. The architect fills it in the conversation; you can change goal and sources yourself.",
       "goal": "Goal",
       "input": "Input",
       "output": "Result",
       "sources": "Sources",
       "deployment": "Local/cloud",
       "tools": "Tools",
+      "models": "Models",
       "constraints": "Limits",
       "filled": "{{count}} of {{total}}",
       "none": "Still empty.",
@@ -2862,7 +2863,24 @@
       "chars_one": "{{count}} character",
       "chars_other": "{{count}} characters",
       "promptHint": "The architect changes the prompt in conversation; after closing, the editor can too.",
-      "saveFailed": "The brief could not be saved."
+      "saveFailed": "The brief could not be saved.",
+      "cards": {
+        "hint": "The architect changes models and tools in the conversation.",
+        "local": "Local",
+        "moe": "MoE",
+        "context": "{{size}} context",
+        "embeddings": "Embeddings",
+        "noModel": "No model",
+        "usedBy": "For: {{names}}",
+        "allTools": "All tools of the server",
+        "mcpTools_one": "{{count}} tool: {{names}}",
+        "mcpTools_other": "{{count}} tools: {{names}}",
+        "read": "read",
+        "write": "write",
+        "delete": "delete",
+        "restricted": "restricted",
+        "unrestricted": "unrestricted"
+      }
     },
     "draft": {
       "empty": "No draft yet. It appears here as soon as the architect builds it – or read an existing network in.",

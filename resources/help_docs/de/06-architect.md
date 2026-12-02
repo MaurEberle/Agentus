@@ -11,13 +11,13 @@ Der Architekt startet nie von selbst. Im Modul **Architekt** wählst du Anbieter
 - **Läuft ein Netz**, warnt die App deutlich, bevor sie startet.
 - **Hilfe-Chatbot:** Laufen Architekt und Hilfe-Chat beide lokal, pausiert der Hilfe-Chat während der Sitzung. Der Architekt hat Vorrang.
 - Solange der Architekt an einer Antwort arbeitet, zeigt der Chat **Denkt nach**, nach ein paar Sekunden mit der verstrichenen Zeit.
-- **Einstellungen** oben rechts führt zu den Einstellungen des Architekten: Websuche, Beispiele, Ordnerpfade für Cloud-Modelle und Begrenzungen.
+- Das **Zahnrad** neben **Sitzung starten** führt zu den Einstellungen des Architekten: Websuche, Beispiele, Ordnerpfade für Cloud-Modelle und Begrenzungen.
 - **Sitzung beenden** bricht eine laufende Antwort ab und entlädt das Ollama-Modell. Nach **15 Minuten** ohne Eingabe endet die Sitzung von selbst; Verlauf, Steckbrief und Entwurf bleiben, Fortsetzen startet neu.
 
 ## Steckbrief und Entwurf
 
 - **Netz:** Über dem Steckbrief setzt du **Name** und **Beschreibung** des Netzes selbst, auch bevor es einen Entwurf gibt. Der Architekt übernimmt sie; gespeichert wird beim Verlassen des Feldes, Esc verwirft. Setzt du nichts, gibt der Architekt jedem Entwurf selbst einen Namen und eine kurze Beschreibung; ohne beides ist der Entwurf nicht gültig. Liest du ein Netz ein, stehen dort zunächst dessen Name und Beschreibung.
-- **Steckbrief:** **Ziel** (mit Eingabe und Ergebnis), Quellen, lokal oder Cloud, Werkzeuge, Rahmen, jeder Punkt als eigener Eintrag zum Aufklappen. Der Architekt füllt ihn im Gespräch; mit dem Stift änderst du ein Feld selbst (Strg+Enter speichert). Darunter stehen unter **Prompts** die Prompts der Agenten aus dem Entwurf, formatiert zum Lesen.
+- **Steckbrief:** **Ziel** (mit Eingabe, Ergebnis und Rahmen), Quellen, Modelle und Werkzeuge, jeder Punkt als eigener Eintrag zum Aufklappen. Der Architekt füllt ihn im Gespräch; Ziel und Quellen änderst du mit dem Stift selbst (Strg+Enter speichert). **Modelle** und **Werkzeuge** zeigen als kleine Karten, was der Entwurf nutzt, etwa Modell, lokal oder Cloud, MoE und Kontext, Suchanbieter oder Ordner; beim Überfahren steht, welcher Agent sie nutzt. Diese beiden ändert nur der Architekt. Darunter stehen unter **Prompts** die Prompts der Agenten aus dem Entwurf, formatiert zum Lesen.
 - **Entwurf:** rechts als Graph. Das Abzeichen **gültig** oder **N Fehler** zeigt die Prüfung; ein Klick darauf listet Fehler und Hinweise. Fehler korrigiert der Architekt selbst; nach drei vergeblichen Versuchen fragt er dich.
 - **Werkzeuge und MCP-Server:** Der Architekt kennt die eingebauten Werkzeuge und die unter **Einstellungen → MCP-Server** eingerichteten Server mit ihren Werkzeugen. Können mehrere Wege dasselbe, fragt er dich vorher, etwa bei Excel: Der MCP-Server Excel schreibt echte .xlsx-Dateien, der Dateizugriff nur Text wie CSV. Einen ausgeschalteten Server musst du erst einschalten.
 - **Modelle:** Der Architekt trägt den genauen Namen des installierten Modells ein, erkennt MoE-Modelle und stellt Kontextlänge und die Verteilung auf GPU und Arbeitsspeicher so ein wie der Editor. Ein Modell, das nicht installiert ist oder auf mehrere passt, ist ein Fehler im Entwurf.
@@ -54,4 +54,4 @@ Der Architekt sucht Beispielnetze, die zum Steckbrief passen. Mitgelieferte Beis
 
 ## Sitzungen
 
-Links stehen die Sitzungen mit Verlauf, Steckbrief und Entwurf. **Neu** öffnet einen leeren Chat: Läuft gerade eine Sitzung, startet die neue sofort mit demselben Modell, das geladen bleibt; sonst wählst du ein Modell und startest. **Markdown** exportiert eine Sitzung, **Löschen** entfernt sie; angelegte Netze bleiben.
+Links stehen die Sitzungen mit Verlauf, Steckbrief und Entwurf. **Neu** öffnet einen leeren Chat: Läuft gerade eine Sitzung, startet die neue sofort mit demselben Modell, das geladen bleibt; sonst wählst du ein Modell und startest. Das **Download-Symbol** exportiert eine Sitzung als Markdown, der **Papierkorb** löscht sie; angelegte Netze bleiben.
