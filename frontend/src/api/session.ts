@@ -129,13 +129,16 @@ export async function startActiveRun() {
   try {
     const result: StartRunResponse = await apiFetch<StartRunResponse>('/run/start', { method: 'POST' });
     store.setServiceStatus(result.serviceStatus);
-    store.setRunId(result.runId);
-    notify({
-      titleKey: 'notify.runRunning.title',
-      descriptionKey: 'notify.runRunning.desc',
-      values: { name: store.activeNetworkName ?? store.activeNetworkId ?? '' },
-      variant: 'success',
-    });
+    store.setRunId(result.runId ?? null);
+    // Stop during the start ends it as "stopped": then nothing runs to announce.
+    if (result.serviceStatus === 'running') {
+      notify({
+        titleKey: 'notify.runRunning.title',
+        descriptionKey: 'notify.runRunning.desc',
+        values: { name: store.activeNetworkName ?? store.activeNetworkId ?? '' },
+        variant: 'success',
+      });
+    }
     void queryClient.invalidateQueries({ queryKey: ['session'] });
     void queryClient.invalidateQueries({ queryKey: ['runs'] });
     void queryClient.invalidateQueries({ queryKey: ['networks'] });

@@ -11,7 +11,7 @@ import { formatBytes } from '@/lib/format';
 import { modelFactsMap } from '@/lib/modelName';
 import { checkModel, type ArchitectStatus, type GpuCheck, type ModelCheck } from '@/modules/architect/api';
 import { useArchitectUi, type ModelPick } from '@/modules/architect/store';
-import { listInstalled } from '@/modules/models/api';
+import { installedModelsQuery } from '@/modules/models/api';
 import {
   LLM_PROVIDERS,
   credentialMatchesProvider,
@@ -49,7 +49,7 @@ export function ModelBar({
   const setPick = useArchitectUi((state) => state.setPick);
   const { data: settings } = useSettingsQuery();
   const { data: credentials } = useCredentialsQuery();
-  const installed = useQuery({ queryKey: ['models'], queryFn: listInstalled, gcTime: Number.POSITIVE_INFINITY });
+  const installed = useQuery(installedModelsQuery);
   const current: ModelPick = pick ?? { provider: '', model: '', credentialId: null };
 
   useEffect(() => {
@@ -80,7 +80,8 @@ export function ModelBar({
   function blocked(name: string): string | null {
     if (!local) return null;
     const item = localModels.find((row) => row.name === name);
-    if (!item) return null;
+    // Not reported yet is not "no tools": the list asks again, the start check waits for it.
+    if (!item || item.infoMissing) return null;
     if (!item.tools) return t('architect.model.noToolsShort');
     const size = parametersB(item.parameterSize);
     if (size !== null && size < MIN_B) return t('architect.model.tooSmallShort');
@@ -88,16 +89,19 @@ export function ModelBar({
   }
 
   const [check, setCheck] = useState<{ model: ModelCheck; gpu?: GpuCheck } | null>(null);
+  // Checked again once Ollama has reported the chosen model.
+  const pending = local && Boolean(localModels.find((row) => row.name === current.model)?.infoMissing);
   const checkInput = useMemo(
-    () => ({ provider: current.provider, model: current.model, credentialId: current.credentialId }),
-    [current.provider, current.model, current.credentialId],
+    () => ({ provider: current.provider, model: current.model, credentialId: current.credentialId, pending }),
+    [current.provider, current.model, current.credentialId, pending],
   );
   useEffect(() => {
     setCheck(null);
     if (!checkInput.provider || !checkInput.model.trim() || sessionActive) return undefined;
     let stale = false;
+    const { provider, model, credentialId } = checkInput;
     const timer = window.setTimeout(() => {
-      void checkModel(checkInput)
+      void checkModel({ provider, model, credentialId })
         .then((result) => {
           if (!stale) setCheck(result);
         })

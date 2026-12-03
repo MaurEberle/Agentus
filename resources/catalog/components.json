@@ -30,7 +30,6 @@
         { "key": "systemPrompt", "type": "text", "initial": "", "description": "Role and working rules of the chief. The run adds the agents, tools and limits itself; the prompt describes goal, standards and how to judge results." },
         { "key": "agentMissLimit", "type": "integer", "initial": 2, "default": 2, "min": 1, "max": 8, "description": "Failed agent calls in a row (or file tasks without a change) before the orchestrator does the task itself." },
         { "key": "maxToolCalls", "type": "integer", "default": 50, "min": 1, "max": 1000, "description": "Own tool calls per decision." },
-        { "key": "maxReadCalls", "type": "integer", "default": 15, "min": 1, "max": 1000, "description": "File reads per decision while the orchestrator may only read." },
         { "key": "maxLlmCalls", "type": "integer", "default": 1000, "min": 10, "max": 10000, "description": "Model calls per run, orchestrator and agents together." },
         { "key": "maxAgentCalls", "type": "integer", "default": 50, "min": 1, "max": 500, "description": "Agent calls per run. At the limit the orchestrator sums up and the run ends." }
       ],
@@ -47,7 +46,7 @@
         "The chat goes only to the orchestrator.",
         "A channel to at least one agent; every agent of the network hangs on a channel.",
         "Its message output leads only to an end, or to a router whose outputs lead only to ends.",
-        "Its own tools: reading files at any time; changing files, the terminal and other tools only after an agent call failed."
+        "Its own tools are open from the start: for checking results, looking things up, putting the agents' results together and finishing, such as writing the final file. Work that matches an agent's role stays with that agent."
       ],
       "tips": [
         "Write the chief's prompt as a briefing: goal, quality bar, which agent does what, when to ask the user.",
@@ -272,10 +271,13 @@
     "graph.webSearch.credential": "Web search with Brave, Tavily or Exa needs a credential of that service.",
     "graph.webSearch.provider": "Web search supports brave, tavily, exa and searxng.",
     "graph.fileAccess.root": "File access needs a folder that is not a drive root.",
+    "graph.fileAccess.rootRelative": "File access needs an absolute folder path, such as C:\\Users\\name\\Documents\\Project; a relative path like travel/plans does not work.",
     "graph.fileAccess.rootMissing": "The file access folder does not exist.",
     "graph.terminal.root": "The terminal needs a folder that is not a drive root.",
+    "graph.terminal.rootRelative": "The terminal needs an absolute folder path, such as C:\\Users\\name\\Documents\\Project; a relative path like travel/plans does not work.",
     "graph.terminal.rootMissing": "The terminal folder does not exist.",
     "graph.zip.root": "ZIP needs a folder that is not a drive root.",
+    "graph.zip.rootRelative": "ZIP needs an absolute folder path, such as C:\\Users\\name\\Documents\\Project; a relative path like travel/plans does not work.",
     "graph.zip.rootMissing": "The ZIP folder does not exist."
   }
 }

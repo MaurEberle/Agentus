@@ -15,28 +15,17 @@ _FILE_WRITES = ("write", "mkdir", "edit", "move")
 _FILE_DELETES = ("delete",)
 
 
-def capability_text(
-    compiled: CompiledGraph, owner_id: str, *, available: bool, read_only: bool = False
-) -> str:
+def capability_text(compiled: CompiledGraph, owner_id: str, *, available: bool) -> str:
     blocks = _blocks(compiled, owner_id)
     if not blocks:
         return (
             "# Connected tools\n"
             "No tools and no MCP servers are connected. Do not call a tool."
         )
-    if available and read_only:
-        head = (
-            "Available on this turn for reading and checking: file list, read, tree, stat and search, "
-            "the terminal, web search. Changing files, zip, HTTP and MCP tools open after an agent call "
-            "failed or during a takeover. Call only an available tool, with a tool call."
-        )
-    elif available:
+    if available:
         head = "Available on this turn. Call only a name listed here, with a tool call."
     else:
-        head = (
-            "Connected, but not available on this turn. Do not call a tool. "
-            "Call an agent. These tools are offered only after an agent fails or during file takeover."
-        )
+        head = "Connected, but not available on this turn. Do not call a tool."
     rules = (
         "Do not invent an action, a program, or a path outside the stated root. "
         "A file_access call without action is rejected."
@@ -121,7 +110,8 @@ _KIND_LABEL = {
     "datetime": "date and time",
     "calculator": "calculator",
 }
-_OPENS_LATER = "opens only after an agent call failed or during a takeover"
+# A connected tool that is not offered right now: withdrawn, capped, or the closing turn.
+_NOT_OPEN = "not open on this turn"
 
 
 def _tool_nodes(compiled: CompiledGraph, owner_id: str) -> list:
@@ -239,15 +229,12 @@ def tool_summary(compiled: CompiledGraph, owner_id: str) -> str:
     return ", ".join(parts) if parts else "none"
 
 
-def orchestrator_tool_overview(
-    compiled: CompiledGraph, owner_id: str, open_names: list[str], *, write_open: bool = False
-) -> str:
+def orchestrator_tool_overview(compiled: CompiledGraph, owner_id: str, open_names: list[str]) -> str:
     """Every tool wired to the orchestrator: what it does and whether it is open on this turn.
 
     The prompt used to mention only the tools open on a turn. Without file access the
     orchestrator still planned to "check the files myself", eight decisions in a row, and
     the run ended stuck (Coder_Team run, 2026-11-20). Now it reads what it can reach.
-    ``write_open``: after a failed agent call or in a takeover it may change files now.
     """
     from app.run.mcp_bridge import map_openai_tool_name
 
@@ -261,7 +248,7 @@ def orchestrator_tool_overview(
             title, server_id = _mcp_title(data)
             names = _mcp_tool_names(data, server_id)
             tools = (", ".join(names[:6]) + (", ..." if len(names) > 6 else "")) if names else "its published tools"
-            status = "open now" if server_id in open_servers else _OPENS_LATER
+            status = "open now" if server_id in open_servers else _NOT_OPEN
             others.append(f"- {title} (MCP server): {tools}; {status}.")
             continue
         kind = str(data.get("kind") or "")
@@ -272,15 +259,10 @@ def orchestrator_tool_overview(
                 files.append(f"Files: your file access in {root} is not open on this turn.")
             elif not _file_changes_allowed(data):
                 files.append(f"Files: you can read files in {root} yourself; changing them is switched off.")
-            elif write_open:
-                files.append(
-                    f"Files: you can read and change files in {root} on this turn "
-                    "(search with text finds text inside files)."
-                )
             else:
                 files.append(
-                    f"Files: you can read files in {root} yourself (search with text finds text inside files); "
-                    f"changing them {_OPENS_LATER}."
+                    f"Files: you can read and change files in {root} yourself "
+                    "(search with text finds text inside files)."
                 )
             continue
         if kind == "terminal":
@@ -293,7 +275,7 @@ def orchestrator_tool_overview(
             use = _KIND_USE.get(kind, "a connected tool")
         else:
             continue
-        status = "open now" if kind in opened else _OPENS_LATER
+        status = "open now" if kind in opened else _NOT_OPEN
         others.append(f"- {title} ({kind}): {use}; {status}.")
     if not files:
         files.append(

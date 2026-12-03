@@ -28,6 +28,8 @@ export type InstalledModel = {
   loaded: boolean;
   vramBytes?: number;
   tags: string[];
+  /** Ollama has not reported the model yet: capabilities, kind and sizes are unknown, not absent. */
+  infoMissing?: boolean;
 };
 
 export type HubHit = {

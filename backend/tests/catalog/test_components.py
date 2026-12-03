@@ -112,7 +112,6 @@ def test_ranges_match_the_backend_limits() -> None:
     expect = {
         ("orchestrator", "agentMissLimit"): (1, limits.MAX_AGENT_MISS_LIMIT, limits.DEFAULT_AGENT_MISS_LIMIT),
         ("orchestrator", "maxToolCalls"): (limits.NODE_TOOL_CALLS_MIN, limits.NODE_TOOL_CALLS_MAX, limits.MAX_ORCHESTRATOR_TOOL_CALLS),
-        ("orchestrator", "maxReadCalls"): (limits.NODE_TOOL_CALLS_MIN, limits.NODE_TOOL_CALLS_MAX, limits.MAX_READ_DECISION_CALLS),
         ("orchestrator", "maxLlmCalls"): (limits.NODE_LLM_CALLS_MIN, limits.NODE_LLM_CALLS_MAX, limits.MAX_RUN_LLM_CALLS),
         ("orchestrator", "maxAgentCalls"): (limits.NODE_AGENT_CALLS_MIN, limits.NODE_AGENT_CALLS_MAX, None),
         ("agent", "maxToolCalls"): (limits.NODE_TOOL_CALLS_MIN, limits.NODE_TOOL_CALLS_MAX, limits.MAX_AGENT_TOOL_CALLS),

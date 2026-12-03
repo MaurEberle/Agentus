@@ -114,3 +114,10 @@ def test_drafting_fills_the_only_credential_and_the_check_flags_the_rest(client)
     )
     keys = {item.get("key") for item in patched["errors"]}
     assert keys == {"graph.webSearch.credential", "graph.credential.kind"}, patched["errors"]
+
+
+def test_the_prompt_asks_for_the_date_tool_when_time_matters() -> None:
+    """Reiseplaner run, 2026-11-30: no date tool, and every search asked for April 2025."""
+    prompt = system_prompt(locale="de", tool_names=set(), brief={}, draft=None, check=None)
+    assert "- Time: when the work depends on today's date" in prompt
+    assert "connect a datetime tool" in prompt and "get today's date with it first" in prompt

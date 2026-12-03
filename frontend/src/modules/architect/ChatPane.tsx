@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import type { ArchitectMessage, ToolLine } from '@/modules/architect/api';
+import { useArchitectUi } from '@/modules/architect/store';
 
 export type LiveTool = { id: string; name: string; status: 'running' | 'done' | 'failed'; key?: string; params?: Record<string, unknown> };
 
@@ -102,6 +103,7 @@ export function ChatPane({
   onSend,
   onAbort,
   onKeepAlive,
+  draftKey,
 }: {
   messages: ArchitectMessage[];
   streaming: string;
@@ -116,9 +118,14 @@ export function ChatPane({
   onSend: (text: string) => void;
   onAbort: () => void;
   onKeepAlive: () => void;
+  /** Whose typed text the input shows: the session id, or 'new'. */
+  draftKey: string;
 }) {
   const { t } = useTranslation();
-  const [draft, setDraft] = useState('');
+  // In the store, not in this component: the text survives a switch to another module.
+  const draft = useArchitectUi((state) => state.chatDrafts[draftKey] ?? '');
+  const setChatDraft = useArchitectUi((state) => state.setChatDraft);
+  const setDraft = (text: string) => setChatDraft(draftKey, text);
   const endRef = useRef<HTMLDivElement>(null);
   // When this answer began; the thinking note counts from here, across tool calls.
   const [sentAt, setSentAt] = useState<number | null>(null);

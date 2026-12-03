@@ -19,7 +19,7 @@ import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ApiError, queryClient } from '@/api/client';
 import { formatBytes, formatDateTime } from '@/lib/format';
-import { enqueueDownload, hubFiles, listDownloads, listInstalled, searchHub } from '@/modules/models/api';
+import { enqueueDownload, hubFiles, installedModelsQuery, listDownloads, searchHub } from '@/modules/models/api';
 import { formatParameters, modelLabel } from '@/lib/modelName';
 import { cn } from '@/lib/utils';
 import { DetailHero, DetailSection, ExternalLink, FeatureBadge, KeyFacts } from '@/modules/models/ModelDetailParts';
@@ -169,7 +169,7 @@ export function HubPane() {
   const sizeCap = fitsGpu ? fitMax : null;
   // Installed models and the download queue: same queries as the models list and the
   // download header (which polls), so the marks follow a running download.
-  const installedQuery = useQuery({ queryKey: ['models'], queryFn: listInstalled, gcTime: Number.POSITIVE_INFINITY });
+  const installedQuery = useQuery(installedModelsQuery);
   const downloadsQuery = useQuery({ queryKey: ['models', 'downloads'], queryFn: listDownloads });
   const local = useMemo(
     () => hubLocalState(installedQuery.data, downloadsQuery.data?.items),

@@ -175,10 +175,13 @@ def test_instructions_name_each_channel_and_stay_sequential() -> None:
 
 def test_instructions_have_fixed_sections_in_order() -> None:
     text = orchestrator_instructions("leite", [("ag", "Schreiber", "schreibe")], ["file_access"])
-    order = [text.index(head) for head in ("# Role", "# Agents", "# Your tools", "# Data", "# Decision")]
+    order = [text.index(head) for head in ("# Role", "# Agents", "# Your tools", "# Data", "# Today", "# Decision")]
     assert order == sorted(order)
     assert text.startswith("leite\n\n# Role\nYou orchestrate this agent network")
-    assert "You do not implement anything yourself." in text
+    # Reiseplaner run, 2026-11-30: own tools for checking and finishing, the agents' work stays theirs.
+    assert "Work that matches an agent's role goes to that agent" in text
+    assert "writing the final document from their results" in text
+    assert "You do not implement anything yourself." not in text
     # The decision format comes last, after the tool text.
     assert text.rstrip().endswith("Write ask, reply, think, and finish text in the user's language.")
 
@@ -207,49 +210,41 @@ def test_instructions_carry_the_overview_and_the_agent_tools() -> None:
     )
     assert "Not available on this turn. Call an agent or ask.\nFiles: you have no file access." in text
     assert "- id: ag\n  name: Schreiber\n  tools: file access (read and change) in C:/p, terminal (npm)\n" in text
-    # The overview replaces the shorter line about tools that open later.
-    reading = orchestrator_instructions(
+    opened = orchestrator_instructions(
         "leite",
         [("ag", "Schreiber", "schreibe")],
         ["file_access"],
-        write_open=False,
-        later=["the terminal"],
-        overview="Files: you can read files in C:/p yourself.",
+        overview="Files: you can read and change files in C:/p yourself.",
     )
-    assert "Files: you can read files in C:/p yourself." in reading
-    assert "After an agent call failed you also get" not in reading
+    assert "Available now: file_access.\nUse them to check the agents' work" in opened
+    assert "Files: you can read and change files in C:/p yourself." in opened
 
 
-def test_instructions_for_repair_after_a_failure() -> None:
+def test_instructions_list_the_open_tools_and_their_rules() -> None:
     text = orchestrator_instructions("leite", [("ag", "Schreiber", "schreibe")], ["file_access", "terminal"])
-    assert "# Your tools: repairing a failed step" in text
-    assert "Available now: file_access, terminal." in text
+    assert "# Your tools\nAvailable now: file_access, terminal." in text
+    assert "repairing a failed step" not in text and "reading files only" not in text
     assert "your last three tool results" in text
     assert "up to 50 tools per decision" in text
     assert "Five failed tool calls in a row start a think round" in text
     assert "Two failed think rounds in a row stop the run" in text
     assert "withdrawn for the rest of that decision" in text
-
-
-def test_instructions_before_a_failure_read_files_only() -> None:
-    text = orchestrator_instructions(
-        "leite",
-        [("ag", "Schreiber", "schreibe")],
-        ["file_access"],
-        write_open=False,
-        tool_cap=8,
-        later=["file changes", "the terminal"],
-        orientation_left=8,
-    )
-    assert "# Your tools: reading files only" in text
-    assert "at most 8 more tool calls" in text
-    assert "Do not change files, create projects, install packages, build or run anything" in text
-    assert "After an agent call failed you also get file changes and the terminal" in text
     assert 'there is no action "write"' in text
-    no_terminal = orchestrator_instructions(
-        "leite", [("ag", "Schreiber", "schreibe")], ["file_access"], write_open=False, later=["file changes"]
+
+
+def test_instructions_carry_today_s_date() -> None:
+    """Reiseplaner run, 2026-11-30: every search asked for April 2025."""
+    from datetime import date
+
+    from app.run.today import today_section
+
+    assert today_section(date(2026, 11, 30)) == (
+        "# Today\nToday is Monday, 30 November 2026 (2026-11-30), the local date of this computer. "
+        "Use it for anything that depends on the date, such as the next April or how old a source is; "
+        "your training data is older."
     )
-    assert "terminal" not in no_terminal.lower()
+    text = orchestrator_instructions("leite", [("ag", "Schreiber", "schreibe")])
+    assert "# Today\nToday is " in text and date.today().isoformat() in text
 
 
 def test_instructions_during_takeover() -> None:

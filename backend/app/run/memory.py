@@ -149,7 +149,6 @@ class RunMemory:
         self.records: list[AgentRecord] = []
         self.own_tools: list[ToolEvent] = []
         self.own_files: list[FileFact] = []
-        self.allow_own_tools = False
         self.finish_warned = False
         self.rejected: list[Rejected] = []
         self.windows: list[dict[str, object]] = []
@@ -179,8 +178,6 @@ class RunMemory:
         self.failed_calls: dict[str, int] = {}
         # Own tool calls (name, arguments) since the last agent call. A new one is progress.
         self.seen_own_calls: set[tuple[str, str]] = set()
-        # Own tool calls before the first agent call (MAX_ORIENTATION_CALLS).
-        self.orientation_calls = 0
         # O15: fingerprint of the last stored course; identical courses are not rewritten.
         self.persisted: str | None = None
 
@@ -254,10 +251,6 @@ class RunMemory:
         self.records.append(record)
         self.seen_own_calls = set()
         return record
-
-    def had_failure(self) -> bool:
-        """True when an agent call of this run ended as an anomaly."""
-        return any(rec.error for rec in self.records)
 
     def note_failed_call(self, agent_id: str, failed: bool) -> int:
         """Count failed calls in a row for one agent. Returns the count after this call."""

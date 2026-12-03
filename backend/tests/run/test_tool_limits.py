@@ -10,18 +10,6 @@ from tests.run.test_harness import _drive, _linear_file_doc, _orch_files_doc
 
 
 
-def _orch_tools_from_start(monkeypatch) -> None:
-    """These tests exercise the tool loop itself; normally tools open only after an agent fails."""
-    from app.run import orchestrator_loop
-    from app.run.memory import RunMemory
-
-    class _Open(RunMemory):
-        def __init__(self) -> None:
-            super().__init__()
-            self.allow_own_tools = True
-
-    monkeypatch.setattr(orchestrator_loop, "RunMemory", _Open)
-
 def _ok_execute(counter: dict):
     def _execute(kind, *, config, args, secret=None):
         del kind, config, secret
@@ -50,7 +38,6 @@ def _messages(stored: dict) -> list[str]:
 
 
 def test_orchestrator_tool_calls_are_capped_per_decision(monkeypatch, api_env) -> None:
-    _orch_tools_from_start(monkeypatch)
     executed = {"n": 0}
     monkeypatch.setattr("app.run.turn_runtime.tools_execute.execute_first_party", _ok_execute(executed))
     complete_answers: list[bool] = []
@@ -60,11 +47,11 @@ def test_orchestrator_tool_calls_are_capped_per_decision(monkeypatch, api_env) -
     def _complete(req: CompletionRequest, should_abort=None, on_progress=None) -> CompletionResult:
         system = req.messages[0].content or ""
         if "You orchestrate" not in system:
-            # The call fails (empty result): write access opens and with it the full cap of 50.
+            # The agent's answer does not matter here; the cap of 50 is per decision.
             return CompletionResult(content="", model=req.model, finish_reason="stop")
         complete_answers.append(_tool_answers_complete(req))
         if not called["v"]:
-            # Before the first agent call only ten calls of looking around are allowed.
+            # One agent call first, then the tool rounds.
             called["v"] = True
             return CompletionResult(
                 content='{"action":"call","agent":"Schreiber","task":"schreib"}', model=req.model, finish_reason="stop"
@@ -90,10 +77,15 @@ def test_agent_tool_calls_are_capped_per_task(monkeypatch, api_env) -> None:
     executed = {"n": 0}
     monkeypatch.setattr("app.run.turn_runtime.tools_execute.execute_first_party", _ok_execute(executed))
     seen_cap_note = {"v": False}
+    rounds = {"n": 0}
 
     def _complete(req: CompletionRequest, should_abort=None, on_progress=None) -> CompletionResult:
         if req.tools:
-            return CompletionResult(content=None, tool_calls=_reads("a", 4), model=req.model, finish_reason="tool_calls")
+            # New paths every round: the same call twice in one task would not run again.
+            rounds["n"] += 1
+            return CompletionResult(
+                content=None, tool_calls=_reads(f"a{rounds['n']}_", 4), model=req.model, finish_reason="tool_calls"
+            )
         blob = "\n".join(m.content or "" for m in req.messages)
         seen_cap_note["v"] = "which is the limit" in blob
         return CompletionResult(content="Teilergebnis, Rest offen.", model=req.model, finish_reason="stop")

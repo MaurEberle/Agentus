@@ -188,7 +188,6 @@ def _orchestrator_call(
         memory.text_retry_fails[agent_id] = 0
     record = memory.begin_call(agent_id, name, task, has_tools)
     record.retry = is_text_retry
-    memory.allow_own_tools = False
     call_no = len(memory.records)
     call_started = time.perf_counter()
     emit_log(
@@ -262,19 +261,15 @@ def _orchestrator_call(
                 return "ran"
             # O17: the agent turn gave up without a result; tell the orchestrator why.
             record.error = record.error or "agent stopped"
-            memory.allow_own_tools = True
             memory.set_anomaly(record)
             return _ran()
         if record.error == "prompt does not fit":
-            memory.allow_own_tools = True
             memory.set_anomaly(record)
             return _ran()
         if record.error == "too many tool failures":
-            memory.allow_own_tools = True
             memory.set_anomaly(record)
             return _ran()
         if record.error in {"too many thinks", "think loop", "empty stops", "runtime.generationLimit", "output limit"}:
-            memory.allow_own_tools = True
             memory.set_anomaly(record)
             return _ran()
         if record.error:
@@ -292,7 +287,6 @@ def _orchestrator_call(
                 attempt += 1
                 record.error = ""
                 continue
-            memory.allow_own_tools = True
             memory.set_anomaly(record)
             return _ran()
         visible = visible_text(text or "")
@@ -301,14 +295,12 @@ def _orchestrator_call(
         wrote = any(fact.ok and fact.action in _FILE_MUTATIONS for fact in record.files)
         if not visible and not record.tool_ok:
             record.error = "empty result"
-            memory.allow_own_tools = True
             memory.set_anomaly(record)
             return _ran()
         record.text = visible
         if not visible and not wrote:
             record.error = "empty result"
             emit_log("warn", "run.agent.empty", node_id=agent_id)
-            memory.allow_own_tools = True
             memory.set_anomaly(record)
             return _ran()
         record.finished = True

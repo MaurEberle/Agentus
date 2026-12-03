@@ -25,7 +25,7 @@ import { formatBytes, formatDateTime } from '@/lib/format';
 import { formatParameters, modelLabel } from '@/lib/modelName';
 import { applyTagEdit, matchesTags, parseTagTokens, sharedTagList, type TagMatch } from '@/lib/tags';
 import { cn } from '@/lib/utils';
-import { listInstalled, saveModelTags } from '@/modules/models/api';
+import { installedModelsQuery, saveModelTags } from '@/modules/models/api';
 import { ModelCards } from '@/modules/models/HubCardSection';
 import { HubPane } from '@/modules/models/HubPane';
 import { DetailHero, DetailSection, ExternalLink, FeatureBadge, KeyFacts } from '@/modules/models/ModelDetailParts';
@@ -79,7 +79,7 @@ export function ModelsModule() {
 
 function InstalledPane() {
   const { t, i18n } = useTranslation();
-  const query = useQuery({ queryKey: ['models'], queryFn: listInstalled, gcTime: Number.POSITIVE_INFINITY });
+  const query = useQuery(installedModelsQuery);
   const items = query.data?.items ?? [];
   const installed = useModelsUi((state) => state.installed);
   const patchInstalled = useModelsUi((state) => state.patchInstalled);

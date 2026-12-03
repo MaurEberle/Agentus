@@ -153,6 +153,11 @@ def setup_llm_nodes(
         if tag != model:
             data["model"] = tag
             notes.append(f"'{ref}': '{model}' is installed as '{tag}'; the node uses that tag.")
+        if info.get("pending"):
+            # Kind and context unknown yet; without modelKind the next draft change sets them up.
+            data.pop("modelKind", None)
+            notes.append(f"'{ref}': Ollama has not reported {tag} yet; its kind and context follow with the next draft change.")
+            continue
         moe = bool(info.get("moe"))
         if data.get("modelKind") != ("moe" if moe else "dense"):
             data["modelKind"] = "moe" if moe else "dense"

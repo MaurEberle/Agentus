@@ -1,10 +1,21 @@
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions, useQuery } from '@tanstack/react-query';
 import { API_BASE, ApiError, apiFetch, queryClient } from '@/api/client';
 import type { DownloadList, HubCard, HubFiles, HubHit, InstalledModel, PullEvent } from '@/modules/models/model';
 
 export async function listInstalled(): Promise<{ items: InstalledModel[]; messageKey?: string }> {
   return apiFetch('/models');
 }
+
+/**
+ * The installed models. From a cold disk Ollama takes a while to report a model; until it
+ * has, the model comes with `infoMissing` and the list asks again every few seconds.
+ */
+export const installedModelsQuery = queryOptions({
+  queryKey: ['models'],
+  queryFn: listInstalled,
+  gcTime: Number.POSITIVE_INFINITY,
+  refetchInterval: (query) => (query.state.data?.items.some((item) => item.infoMissing) ? 3000 : false),
+});
 
 export async function saveModelTags(edits: { name: string; tags: string[] }[]): Promise<void> {
   for (const edit of edits) {

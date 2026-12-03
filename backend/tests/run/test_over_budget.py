@@ -8,7 +8,7 @@ budget. The agent prompt now says the result is the reply, not a file.
 from __future__ import annotations
 
 from app.db.runs import list_logs
-from app.run.limits import MAX_READ_DECISION_CALLS
+from app.run.limits import MAX_ORCHESTRATOR_TOOL_CALLS
 from app.runtime.models import CompletionResult, ToolCall
 from app.tools.models import ExecuteResult
 from tests.run.test_harness import _drive, _orch_files_doc
@@ -80,10 +80,10 @@ def test_reads_written_as_text_over_the_budget_get_a_new_decision(monkeypatch, a
     stored = _drive(monkeypatch, _complete, doc=_orch_files_doc())
     assert stored["outcome"] == "succeeded", stored.get("error_message")
     assert state["note"] is True
-    assert executed[:MAX_READ_DECISION_CALLS] == [f"f{i}" for i in range(MAX_READ_DECISION_CALLS)]
+    assert executed[:MAX_ORCHESTRATOR_TOOL_CALLS] == [f"f{i}" for i in range(MAX_ORCHESTRATOR_TOOL_CALLS)]
     assert executed[-1] == "src/data/greetings.ts"
     requests = _payloads(stored, "run.orchestrator.toolRequest")
-    assert requests == [{"verb": "read", "granted": False, "overBudget": True}]
+    assert requests == [{"verb": "read", "overBudget": True}]
     messages = [row["message"] for row in list_logs(stored["id"])]
     assert "run.orchestrator.unreadable" not in messages
     assert not any("<tool_call>" in (item["content"] or "") for item in (stored["chat"] or []))
@@ -117,8 +117,8 @@ def test_reading_the_same_files_again_and_again_still_stops(monkeypatch, api_env
         return _ok(_XML)
 
     doc = _orch_files_doc()
-    # Three reads per decision keep the test short; the rule is the same at 15.
-    next(node for node in doc["nodes"] if node["id"] == "orch")["data"]["maxReadCalls"] = 3
+    # Three tool calls per decision keep the test short; the rule is the same at 50.
+    next(node for node in doc["nodes"] if node["id"] == "orch")["data"]["maxToolCalls"] = 3
     stored = _drive(monkeypatch, _complete, doc=doc)
     assert stored["outcome"] == "failed"
     assert stored["error_message"] == "run.orchestrator.stuck"

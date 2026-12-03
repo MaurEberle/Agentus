@@ -23,15 +23,13 @@ from app.run.limits import (
     MAX_ORCHESTRATOR_STEPS,
     MAX_ORCHESTRATOR_THINKS,
     MAX_ORCHESTRATOR_TOOL_CALLS,
-    MAX_ORIENTATION_CALLS,
-    MAX_READ_DECISION_CALLS,
     MAX_SHORT_THINKS,
     MAX_TAKEOVER_THINKS,
     MAX_UNREADABLE_STREAK,
 )
 from app.run.memory import RunMemory
 from app.run.models import ChatMessage
-from app.run.orchestrate import RUN_VERBS, WRITE_VERBS, orchestrator_instructions
+from app.run.orchestrate import RUN_VERBS, orchestrator_instructions
 from app.run.router_rules import resolve_route
 from app.run.turn_runtime import _FILE_MUTATIONS
 from app.run.wait_ask import excerpt as ask_excerpt
@@ -78,17 +76,6 @@ _EMPTY_HANDOFF = "(The previous step returned no text.)"
 _NATIVE_TOOL_NOTE = (
     'There is no JSON action "{verb}". Your tools are open on this turn: call {tool} with a native tool call, '
     "then decide with one JSON object."
-)
-
-_SELF_TAKEOVER_NOTE = (
-    "An agent call failed earlier, so you may change files yourself now. "
-    'There is no JSON action "{verb}": call file_access with a native tool call '
-    "(for example action write with path and content). Write access ends with your next agent call."
-)
-
-_WRITE_LOCKED_NOTE = (
-    'There is no JSON action "{verb}". Changing files, setup, builds and tests are the agents\' work '
-    "while no agent call has failed. Call an agent with that step."
 )
 
 _NO_TOOL_NOTE = (
@@ -341,29 +328,14 @@ _OVER_BUDGET_NOTE = (
     "call an agent, ask, reply or finish."
 )
 
-def _tool_request_note(
-    verb: str,
-    memory: RunMemory,
-    full_names: list[str],
-    write_open: bool,
-    open_names: list[str] | None = None,
-) -> tuple[str, bool]:
-    """The hint for a tool step written as text, and whether write access was opened."""
+def _tool_request_note(verb: str, open_names: list[str]) -> str:
+    """The hint for a tool step written as a JSON action instead of a tool call."""
     if verb == "use":
-        return _TOOL_AS_TEXT_NOTE, False
-    if verb in WRITE_VERBS or verb in RUN_VERBS:
-        tool = "terminal" if verb in RUN_VERBS else "file_access"
-        if tool not in full_names:
-            return _NO_TOOL_NOTE.format(verb=verb), False
-        if write_open:
-            return _NATIVE_TOOL_NOTE.format(verb=verb, tool=tool), False
-        if memory.had_failure():
-            memory.allow_own_tools = True
-            return _SELF_TAKEOVER_NOTE.format(verb=verb), True
-        return _WRITE_LOCKED_NOTE.format(verb=verb), False
-    if "file_access" not in (open_names if open_names is not None else full_names):
-        return _NO_TOOL_NOTE.format(verb=verb), False
-    return _NATIVE_TOOL_NOTE.format(verb=verb, tool="file_access"), False
+        return _TOOL_AS_TEXT_NOTE
+    tool = "terminal" if verb in RUN_VERBS else "file_access"
+    if tool not in open_names:
+        return _NO_TOOL_NOTE.format(verb=verb)
+    return _NATIVE_TOOL_NOTE.format(verb=verb, tool=tool)
 
 def _fail_think_loop(ctrl: RunController, node_id: str, thinks: int) -> str:
     emit_log("error", "run.orchestrator.thinkLoop", node_id=node_id, payload={"thinks": thinks})
@@ -488,13 +460,10 @@ def _run_orchestrator(ctrl: RunController, compiled: CompiledGraph, user_text: s
             instructions = str(node.data.get("systemPrompt") or "")
         roster.append((agent_id, name, instructions))
     agent_tools = {agent_id: tool_summary(compiled, agent_id) for agent_id in orch.agents}
-    # Reading and checking always; changing files after a failed agent call or in a takeover.
-    full_tools = orch_tools.schemas(orch, write_open=True)
-    read_tools = orch_tools.schemas(orch, write_open=False)
+    # Every connected tool is open from the first decision (Reiseplaner run, 2026-11-30).
+    full_tools = orch_tools.schemas(orch)
     full_names = turn_runtime._function_names(full_tools)
-    later = orch_tools.later_labels(orch, read_tools, full_tools)
     tool_cap = orch.max_tool_calls or MAX_ORCHESTRATOR_TOOL_CALLS
-    read_cap = orch.max_read_calls or MAX_READ_DECISION_CALLS
     step_cap = orch.max_agent_calls or MAX_ORCHESTRATOR_STEPS
     # At the step limit or when stuck: decisions left for the closing summary (None until then).
     closing: int | None = None
@@ -557,36 +526,18 @@ def _run_orchestrator(ctrl: RunController, compiled: CompiledGraph, user_text: s
             # New user input: a reply to it is a fresh answer, not a second reply.
             spoke = False
             idle = 0
-        write_open = memory.allow_own_tools or memory.takeover is not None
-        offered = full_tools if write_open else read_tools
-        if closing is not None:
-            # Closing turn: no tools, only the summary.
-            offered = []
-        # Reading only (no failure yet): a small budget per decision. After a failure or
-        # in a takeover the full per-decision cap applies.
-        decision_cap = tool_cap if write_open else min(tool_cap, read_cap)
-        orientation_left: int | None = None
-        if not memory.records:
-            # Looking around before the first agent call is short; then it must delegate.
-            orientation_left = max(0, MAX_ORIENTATION_CALLS - memory.orientation_calls)
-            decision_cap = min(decision_cap, orientation_left)
-            if orientation_left == 0:
-                offered = []
+        # Closing turn: no tools, only the summary.
+        offered = [] if closing is not None else full_tools
         offered = turn_runtime._available_tools(ctrl, compiled, orch.node_id, offered)
         system = orchestrator_instructions(
             orch.system_prompt,
             roster,
             turn_runtime._function_names(offered),
             takeover=memory.takeover is not None,
-            write_open=write_open,
-            tool_cap=decision_cap,
+            tool_cap=tool_cap,
             tools_connected=bool(full_tools),
-            later=later,
-            orientation_left=orientation_left,
             capabilities=orchestrator_capabilities(compiled, orch.node_id, offered),
-            overview=orchestrator_tool_overview(
-                compiled, orch.node_id, turn_runtime._function_names(offered), write_open=write_open
-            ),
+            overview=orchestrator_tool_overview(compiled, orch.node_id, turn_runtime._function_names(offered)),
             agent_tools=agent_tools,
         )
         own_start = len(memory.own_tools)
@@ -599,9 +550,7 @@ def _run_orchestrator(ctrl: RunController, compiled: CompiledGraph, user_text: s
             names,
             # In the closing turn any text is the summary, also a second reply.
             block_reply=spoke and closing is None,
-            write_open=write_open,
-            tool_cap=decision_cap,
-            orientation=orientation_left is not None,
+            tool_cap=tool_cap,
         )
         tokens = orchestrator_decide._pop_tokens(action)
         # A new tool result is new information, also when the decision itself is a think.
@@ -664,19 +613,15 @@ def _run_orchestrator(ctrl: RunController, compiled: CompiledGraph, user_text: s
         if action.get("action") == "tool-request":
             verb = (action.get("verb") or "").strip().lower()
             over_budget = action.pop("_overBudget", None)
-            note, granted = _tool_request_note(
-                verb, memory, full_names, write_open, turn_runtime._function_names(offered)
-            )
+            note = _tool_request_note(verb, turn_runtime._function_names(offered))
             if over_budget is not None:
                 note = _OVER_BUDGET_NOTE.format(n=over_budget) + " " + note
             emit_log(
                 "warn",
                 "run.orchestrator.toolRequest",
                 node_id=orch.node_id,
-                payload={"verb": verb, "granted": granted, **({"overBudget": True} if over_budget is not None else {})},
+                payload={"verb": verb, **({"overBudget": True} if over_budget is not None else {})},
             )
-            if granted:
-                emit_log("info", "run.orchestrator.selfTakeover", node_id=orch.node_id, payload={"verb": verb})
             turn_runtime._set_node(ctrl, orch.node_id, "running", wait="thinking")
             memory.set_nudge(note)
             if not fresh:
@@ -767,6 +712,8 @@ def _run_orchestrator(ctrl: RunController, compiled: CompiledGraph, user_text: s
             spoke = False
             thinks = 0
             short_thinks = 0
+            # What the chief wrote next to the call; shown only when the call is made.
+            say = (action.pop("_say", None) or "").strip()
             if memory.refuses_agent(action.get("agent") or "", names):
                 memory.takeover_rejects += 1
                 closed = memory.takeover
@@ -795,6 +742,9 @@ def _run_orchestrator(ctrl: RunController, compiled: CompiledGraph, user_text: s
                 memory.set_nudge(_STEP_CLOSE_NOTE.format(n=steps))
                 _store_memory(ctrl, memory)
                 continue
+            if say:
+                _publish_assistant(ctrl, say)
+                memory.add_spoken("reply", say)
             outcome = dispatch._orchestrator_call(ctrl, compiled, memory, names, action, user_text)
             if outcome == "cancelled":
                 return "cancelled"

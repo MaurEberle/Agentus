@@ -202,6 +202,9 @@ class RunController:
         with self.lock:
             self.service_status = "starting"
             self._closing = False
+            # The new run has no id until its row exists: a Stop before that, and the log
+            # lines of the checks, must not land in the last run.
+            self.run_id = None
             self.stop_event.clear()
             self.abort_generation.clear()
             self.chat_input_queue = queue.Queue()
@@ -250,15 +253,21 @@ class RunController:
                 raise AppError("run.invalidNetwork", status_code=409, message=keys)
             compiled = compile_document(doc, network_id=row.id, network_name=row.name)
             fallback_missing = self._vram_start(compiled, settings)
+            if self.stop_event.is_set():
+                # Stopped while the network and its models were checked: nothing to record.
+                return self._cancel_start(None)
             run_id = str(uuid.uuid4())
             started = utc_now()
             models: list[dict[str, str]] = []
             seen_models: set[str] = set()
-            for agent in compiled.agents.values():
-                if not agent.llm.model or agent.llm.model in seen_models:
+            # The orchestrator's model first: the history lists every model the run used.
+            configs = [compiled.orchestrator.llm] if compiled.orchestrator else []
+            configs += [agent.llm for agent in compiled.agents.values()]
+            for llm in configs:
+                if not llm.model or llm.model in seen_models:
                     continue
-                seen_models.add(agent.llm.model)
-                models.append({"provider": agent.llm.provider, "model": agent.llm.model})
+                seen_models.add(llm.model)
+                models.append({"provider": llm.provider, "model": llm.model})
             insert_run(
                 id=run_id,
                 network_id=row.id,
@@ -361,11 +370,21 @@ class RunController:
             self._fail_start("run.startFailed", detail or None)
             raise AppError("run.startFailed", status_code=500, message=detail or None) from exc
 
-    def _cancel_start(self, run_id: str) -> dict[str, str]:
-        """Stop arrived during start. stop() may have finished the run already (M1)."""
+    def _cancel_start(self, run_id: str | None) -> dict[str, str]:
+        """Stop arrived during start. stop() may have finished the run already (M1).
+
+        ``run_id`` is None when the stop came before the run's row was written.
+        """
         with self.lock:
             stopped = self.service_status == "stopped"
         if stopped:
+            if run_id:
+                # stop() finished before this run had its id, so it could not close the row
+                # (Reiseplaner GG, 2026-12-03: "running" for good, without a log line).
+                try:
+                    complete_run(run_id, outcome="cancelled", ended_at=utc_now())
+                except Exception:
+                    log.exception("closing the cancelled run failed run=%s", run_id)
             # finish() ran before start() opened MCP sessions; close them here.
             mcp = get_mcp()
             if mcp is not None:
@@ -375,7 +394,7 @@ class RunController:
                     pass
         else:
             self.finish("cancelled")
-        return {"serviceStatus": "stopped", "runId": run_id}
+        return {"serviceStatus": "stopped", "runId": run_id} if run_id else {"serviceStatus": "stopped"}
 
     def _fail_start(self, message_key: str | None = None, message: str | None = None) -> None:
         run_id = self.run_id
@@ -590,7 +609,8 @@ class RunController:
             self.service_status = "stopped"
         payload = None
         with self.snap_lock:
-            if self.snapshot:
+            # A stop before the new run had its id ends no run: the last run's view keeps its outcome.
+            if self.snapshot and self.snapshot.run_id == run_id:
                 patch: dict[str, Any] = {"service_status": "stopped", "outcome": outcome}
                 if error_message:
                     patch["error_message"] = error_message

@@ -9,7 +9,7 @@ import uuid
 from app.db.engine import utc_now
 from app.db.runs import insert_call
 from app.db.vault import get as vault_get
-from app.run import turn_runtime
+from app.run import orch_tools, turn_runtime
 from app.run import window as run_window
 from app.run.compact import (
     TRUNCATED_NOTE,
@@ -32,6 +32,7 @@ from app.run.limits import (
     MAX_CLOSING_THINK_TOKENS,
     MAX_EMPTY_STOPS,
     MAX_FAILED_TOOL_CALLS,
+    MAX_REPEATED_CALLS,
     MAX_SHORT_THINKS,
     MAX_TOOL_JSON_ATTEMPTS,
     REASONING_CHARS,
@@ -50,6 +51,7 @@ from app.run.memory import (
 )
 from app.run.models import ChatMessage
 from app.run.orchestrate import agent_think_text
+from app.run.today import today_section
 from app.run.turn_runtime import _FILE_MUTATIONS, _FILE_PREP_ACTIONS
 from app.runtime.completions import estimate_token_count
 from app.runtime.errors import RuntimeApiError, truncated_tool_call_name
@@ -58,7 +60,9 @@ from app.runtime.models import CompletionRequest, CompletionResult
 
 _AGENT_THINK = (
     "You may think first with {\"action\":\"think\",\"text\":\"...\"} or a think block. "
-    "Think is not the result and is not shown to the user. After think, write the visible result."
+    "Think is not the result and is not shown to the user. After think, write the visible result. "
+    # Agents with tools have it in _TOOL_REQUIRED; the architect tells users that every agent does.
+    "Write the result in the user's language."
 )
 
 _AGENT_THINK_TOOLS = (
@@ -110,6 +114,27 @@ _AGENT_TOOL_CAP_NOTE = (
     "You used {n} tool calls for this task, which is the limit. No more tools. "
     "Reply now in text with your result and say what is still open."
 )
+
+# Reiseplaner run (2026-11-30): an agent without a file tool was told to save a file and sent
+# the same web search 57 times. A call that changes nothing runs once per task; a change
+# (a file written, a command run, an MCP tool) lets the same read or search run again.
+_REPEATED_DETAIL = (
+    "Not run: you already made this exact call in this task and its result is above. Use that result. "
+    "If none of your tools can do what the task asks, say so in your answer."
+)
+_REPEAT_WITHDRAWN_NOTE = (
+    "{name} was called again with the same arguments {count} times. It is withdrawn for the rest of this task. "
+    "Answer now from the results you have. If none of your tools can do what the task asks, say so."
+)
+_SKIP_WITHDRAWN = "Not run: this tool is withdrawn for the rest of this task."
+_PURE_TOOLS = frozenset({"web_search", "datetime", "calculator"})
+
+
+def _pure_call(name: str, arguments: str) -> bool:
+    """A call that changes nothing: the same arguments give the same answer until something changes."""
+    if name in _PURE_TOOLS:
+        return True
+    return name == "file_access" and orch_tools.file_action(arguments) in orch_tools.READ_FILE_ACTIONS
 
 # O6: everything that is not the task or this prompt is material, not a command.
 _DATA_RULE = (
@@ -312,6 +337,7 @@ def _agent_turn(
     lessons = terminal_lessons.block_for(ctrl, agent_id) if tools else ""
     if lessons:
         system = system + "\n\n" + lessons
+    system = system + "\n\n" + today_section()
     mcp = turn_runtime.get_mcp()
     secret = None
     if agent.llm.provider != "ollama" and agent.llm.credential_id:
@@ -331,6 +357,10 @@ def _agent_turn(
     content = ""
     best_visible = ""
     offered = tools
+    # Calls that changed nothing since the last change, pointless repeats per tool, withdrawn tools.
+    answered: set[tuple[str, str]] = set()
+    repeats: dict[str, int] = {}
+    withdrawn: set[str] = set()
     tool_ok = bool(record is not None and record.tool_ok)
     wrote_ok = False
     file_prep = False
@@ -618,7 +648,35 @@ def _agent_turn(
                 )
                 _prune_reasoning(messages, agent.reasoning_steps or REASONING_STEPS_DEFAULT)
                 hit_failure_limit = False
+                repeat_note = ""
                 for call in result.tool_calls:
+                    call_name = call.name or ""
+                    key = orch_tools.call_key(call_name, call.arguments or "")
+                    if call_name in withdrawn:
+                        turn_runtime._skip_tool_call(messages, call, "tool.withdrawn", _SKIP_WITHDRAWN)
+                        continue
+                    if key in answered:
+                        repeats[call_name] = repeats.get(call_name, 0) + 1
+                        turn_runtime._skip_tool_call(messages, call, "tool.repeated", _REPEATED_DETAIL)
+                        emit_log(
+                            "warn",
+                            "run.agent.toolRepeated",
+                            node_id=agent_id,
+                            payload={"name": call_name, "count": repeats[call_name]},
+                        )
+                        if repeats[call_name] >= MAX_REPEATED_CALLS:
+                            withdrawn.add(call_name)
+                            offered = [
+                                item for item in offered if (item.get("function") or {}).get("name") != call_name
+                            ]
+                            emit_log(
+                                "warn",
+                                "run.agent.toolWithdrawn",
+                                node_id=agent_id,
+                                payload={"name": call_name, "error": "tool.repeated"},
+                            )
+                            repeat_note = _REPEAT_WITHDRAWN_NOTE.format(name=call_name, count=repeats[call_name])
+                        continue
                     if tool_calls_used >= tool_cap:
                         turn_runtime._skip_tool_call(messages, call, "tool.stepLimit", _SKIP_TASK_LIMIT)
                         continue
@@ -653,6 +711,13 @@ def _agent_turn(
                                     },
                                 )
                     if ok_call:
+                        if _pure_call(call_name, call.arguments or ""):
+                            answered.add(key)
+                        elif call_name == "terminal" or "__" in call_name or (
+                            _fact is not None and _fact.action in _FILE_MUTATIONS
+                        ):
+                            # Something may have changed: the same read or search can answer differently now.
+                            answered.clear()
                         failed_tools = 0
                         tool_ok = True
                         if _fact is not None and _fact.action in _FILE_MUTATIONS:
@@ -678,6 +743,8 @@ def _agent_turn(
                             hit_failure_limit = True
                             break
                         return None
+                if repeat_note:
+                    _add_note(messages, repeat_note)
                 if hit_failure_limit:
                     break
                 if tool_calls_used >= tool_cap and offered:

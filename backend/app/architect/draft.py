@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from app.common.components import error_texts, node_spec, node_types
+from app.common.types import SEARCH_PROVIDERS, credential_fits_provider, credential_fits_search
 from app.architect.layout import FLOW_TYPES, SUPPORT_TYPES, layout
 from app.architect.llm_setup import resolve_installed
 from app.runtime.ollama import tag_key
@@ -60,7 +61,8 @@ class Lookup:
 
     credentials: list[dict[str, Any]] = field(default_factory=list)  # id, name, kind
     mcp_servers: list[dict[str, Any]] = field(default_factory=list)  # id, name, enabled
-    # tag_key -> {"tools": bool}; None while Ollama is unreachable.
+    # tag_key -> {"tools": bool | None, "pending": bool, ...}; None while Ollama is unreachable.
+    # pending: Ollama has not reported the model yet, so tools, kind and context are unknown.
     installed: dict[str, dict[str, Any]] | None = None
     validate: Callable[[dict[str, Any]], list[tuple[str | None, str]]] | None = None
 
@@ -201,8 +203,44 @@ def patch(draft: dict[str, Any], change: dict[str, Any]) -> tuple[dict[str, Any]
 # --- translation ----------------------------------------------------------------------------
 
 
-def _resolve_named(field_key: str, value: object, lookup: Lookup) -> tuple[str | None, str | None]:
-    """Name (or id) of a credential or MCP server -> id, or an error text."""
+def _described(row: dict[str, Any]) -> str:
+    """'Test' (brave, id 95154fb0-…): what tells credentials with the same name apart."""
+    kind = f"{row['kind']}, " if row.get("kind") else ""
+    return f"'{str(row.get('name') or '').strip()}' ({kind}id {row.get('id')})"
+
+
+def credential_fit(node_type: str, field_key: str, data: dict[str, Any]) -> Callable[[str], bool] | None:
+    """Which credential kinds work for this field of this node; None when any kind does.
+
+    A web search without a chosen service accepts every search credential: the credential
+    then decides the service (credential_setup sets searchProvider from it).
+    """
+    if field_key == "embeddingCredentialId":
+        provider = str(data.get("embeddingProvider") or "ollama")
+        return lambda kind: credential_fits_provider(kind, provider)
+    if field_key != "credentialId":
+        return None
+    if node_type == "llm":
+        provider = str(data.get("provider") or "ollama")
+        return lambda kind: credential_fits_provider(kind, provider)
+    if node_type == "tool" and str(data.get("kind") or "") == "web_search":
+        service = str(data.get("searchProvider") or "").strip().lower()
+        if service:
+            return lambda kind: credential_fits_search(kind, service)
+        return lambda kind: kind in SEARCH_PROVIDERS
+    return None
+
+
+def resolve_named(
+    field_key: str, value: object, lookup: Lookup, fits: Callable[[str], bool] | None = None
+) -> tuple[str | None, str | None]:
+    """Name (or id) of a credential or MCP server -> id, or an error text.
+
+    Names need not be unique ('Test' for xAI, Brave and OpenAI, 'test' for Tavily). One used to
+    win for every spelling, so the architect could never reach the Brave key (Reiseplaner,
+    2026-11-30). Now a credential whose kind fits the node wins, then the exact spelling; when
+    several still fit, the error lists them with kind and id, and the id is accepted.
+    """
     text = str(value or "").strip()
     if not text:
         return None, None
@@ -211,11 +249,20 @@ def _resolve_named(field_key: str, value: object, lookup: Lookup) -> tuple[str |
         if row.get("id") == text:
             return text, None
     lowered = text.lower()
-    for row in rows:
-        if str(row.get("name") or "").strip().lower() == lowered:
-            return str(row["id"]), None
-    names = ", ".join(sorted(str(row.get("name")) for row in rows)) or "none set up"
+    matches = [row for row in rows if str(row.get("name") or "").strip().lower() == lowered]
+    if fits is not None and len(matches) > 1:
+        fitting = [row for row in matches if fits(str(row.get("kind") or ""))]
+        matches = fitting or matches
+    if len(matches) > 1:
+        exact = [row for row in matches if str(row.get("name") or "").strip() == text]
+        matches = exact or matches
+    if len(matches) == 1:
+        return str(matches[0]["id"]), None
     what = "MCP server" if field_key == "mcpServerId" else "credential"
+    if matches:
+        listed = ", ".join(_described(row) for row in matches)
+        return None, f"The {what} name '{text}' fits several: {listed}. Write the id instead of the name."
+    names = ", ".join(sorted(_described(row) for row in rows)) or "none set up"
     return None, f"Unknown {what} '{text}'. Available: {names}."
 
 
@@ -296,7 +343,8 @@ def _node_data(
             data.pop(target, None)
             continue
         if target in {"credentialId", "embeddingCredentialId", "mcpServerId"}:
-            resolved, error = _resolve_named(target, value, lookup)
+            fits = credential_fit(node["type"], target, {**data, **given})
+            resolved, error = resolve_named(target, value, lookup, fits)
             if error:
                 problems.append(Problem(f"'{ref}': {error}", ref=ref))
                 continue
@@ -424,6 +472,39 @@ def compile_draft(
     return compiled
 
 
+def _credential_kind_text(node: dict[str, Any] | None, lookup: Lookup) -> str | None:
+    """The credential a node got, what its field needs and which stored credentials fit."""
+    if node is None:
+        return None
+    node_type = str(node.get("type") or "")
+    data = dict(node.get("data") or {})
+    web_search = node_type == "tool" and str(data.get("kind") or "") == "web_search"
+    if web_search:
+        # The run takes brave when no service is set; so does the validation.
+        data["searchProvider"] = str(data.get("searchProvider") or "brave")
+    for field_key in ("credentialId", "embeddingCredentialId"):
+        row = next((item for item in lookup.credentials if item.get("id") == data.get(field_key)), None)
+        fits = credential_fit(node_type, field_key, data)
+        if row is None or fits is None or fits(str(row.get("kind") or "")):
+            continue
+        if web_search:
+            need = f"web search with {data['searchProvider']}"
+        elif field_key == "embeddingCredentialId":
+            need = f"embeddings from {data.get('embeddingProvider')}"
+        else:
+            need = f"the {data.get('provider')} model"
+        text = f"credential {_described(row)} does not fit {need}."
+        fitting = [item for item in lookup.credentials if fits(str(item.get("kind") or ""))]
+        if fitting:
+            text += " Fitting: " + ", ".join(_described(item) for item in fitting) + "; write its id if names repeat."
+        else:
+            text += " No stored credential fits; the user adds one under Settings → Credentials."
+        if web_search and str(row.get("kind") or "") in SEARCH_PROVIDERS:
+            text += f" Or set searchProvider to {row['kind']} to use this one."
+        return text
+    return None
+
+
 def check(document: dict[str, Any], lookup: Lookup, refs: dict[str, str]) -> list[Problem]:
     """Validation errors of the document plus the architect's hints."""
     problems: list[Problem] = []
@@ -438,10 +519,14 @@ def check(document: dict[str, Any], lookup: Lookup, refs: dict[str, str]) -> lis
             )
         )
     texts = error_texts()
+    nodes = {node["id"]: node for node in document.get("nodes") or []}
     if lookup.validate is not None:
         for node_id, key in lookup.validate(document):
-            problems.append(Problem(texts.get(key, key), ref=refs.get(node_id or "", None), key=key))
-    nodes = {node["id"]: node for node in document.get("nodes") or []}
+            text = texts.get(key, key)
+            if key == "graph.credential.kind":
+                # Which credential it got, what it needs, which would fit (Reiseplaner, 2026-11-30).
+                text = _credential_kind_text(nodes.get(node_id or ""), lookup) or text
+            problems.append(Problem(text, ref=refs.get(node_id or "", None), key=key))
     has_tools = {
         edge["target"] for edge in document.get("edges") or [] if edge.get("targetHandle") == "tool"
     }
@@ -467,7 +552,7 @@ def check(document: dict[str, Any], lookup: Lookup, refs: dict[str, str]) -> lis
                     )
             elif info is not None and info.get("embedding"):
                 problems.append(Problem(f"'{ref}': {model} is an embedding model and cannot chat; pick a chat model.", ref=ref))
-            elif info is not None and not info.get("tools"):
+            elif info is not None and info.get("tools") is False:
                 users = [
                     edge["target"]
                     for edge in document.get("edges") or []
@@ -555,9 +640,14 @@ def _ref_for(node: dict[str, Any], lookup: Lookup, used: set[str]) -> str:
 
 
 def _name_of(field_key: str, value: object, lookup: Lookup) -> str | None:
+    """The name a draft shows for an id; None (the id stays) when another one shares the name."""
     rows = lookup.mcp_servers if field_key == "mcpServerId" else lookup.credentials
     row = next((item for item in rows if item.get("id") == value), None)
-    return str(row["name"]) if row and row.get("name") else None
+    if not row or not row.get("name"):
+        return None
+    name = str(row["name"]).strip()
+    shared = sum(1 for item in rows if str(item.get("name") or "").strip().lower() == name.lower())
+    return name if shared == 1 else None
 
 
 def _draft_data(node: dict[str, Any], lookup: Lookup, hide_paths: bool) -> tuple[dict[str, Any], list[str]]:

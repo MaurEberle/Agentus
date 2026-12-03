@@ -70,7 +70,7 @@ def test_problems_name_the_node_and_the_fix(tmp_path) -> None:
     draft["links"].append(["zeit", "ende"])
     compiled = compile_draft(draft, _validating(tmp_path))
     texts = " | ".join(p.text for p in compiled.errors)
-    assert "Unknown credential 'Unbekannt'. Available: Anthropic privat." in texts
+    assert "Unknown credential 'Unbekannt'. Available: 'Anthropic privat' (anthropic, id cred-1)." in texts
     assert "'forscher' (agent) has no field 'apiKey'" in texts
     assert "maxToolCalls must be between 1 and 1000" in texts
     assert "tool cannot connect to end" in texts

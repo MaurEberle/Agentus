@@ -18,7 +18,8 @@ export interface NetworkOption {
 
 export interface StartRunResponse {
   serviceStatus: ServiceStatus;
-  runId: string;
+  /** Absent when Stop came before the run was recorded. */
+  runId?: string;
 }
 
 export interface StopRunResponse {

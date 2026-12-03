@@ -64,11 +64,6 @@ _TOOL_CAP_NOTE = (
 
 _SKIP_STEP_LIMIT = "Not run: tool limit for this step reached."
 
-_ORIENTATION_CAP_NOTE = (
-    "You used {n} tool calls to look around before your first agent call, which is the limit. "
-    "No more tools until you have called an agent. Decide now with one JSON object: call an agent or ask."
-)
-
 _WITHDRAWN_NOTE = (
     "{name} failed {count} times in a row with the same error ({error}). It is withdrawn for the rest of "
     "this decision. Decide with one JSON object, or use another tool."
@@ -184,9 +179,7 @@ def _orchestrator_action(
     names: list[tuple[str, str]],
     *,
     block_reply: bool,
-    write_open: bool = True,
     tool_cap: int | None = None,
-    orientation: bool = False,
 ) -> dict[str, str] | None:
     orch = compiled.orchestrator
     if orch is None:
@@ -212,6 +205,8 @@ def _orchestrator_action(
     slow_retries = 0
     decision_started = time.perf_counter()
     via = "json"
+    # Text the model wrote next to a call_agent tool call; the loop shows it in the chat.
+    say = ""
     try:
         while not ctrl.stop_event.is_set():
             offered = turn_runtime._available_tools(ctrl, compiled, orch.node_id, offered)
@@ -407,6 +402,11 @@ def _orchestrator_action(
                     node_id=orch.node_id,
                     payload={"name": decided[0], "dropped": len(result.tool_calls) - 1},
                 )
+                if decided[0] == "call_agent":
+                    # Reiseplaner run (2026-11-30): the chief wrote its recommendation and budget
+                    # check next to each call, and the user saw only "… is done" for 35 minutes.
+                    said = strip_think(result.content or "").strip()
+                    say = "" if said.startswith("{") or '"action"' in said else said
                 result = result.model_copy(update={"tool_calls": [], "content": decided[1], "reasoning": ""})
                 via = "tool"
             if result.tool_calls and offered:
@@ -460,11 +460,7 @@ def _orchestrator_action(
                         turn_runtime._skip_tool_call(messages, call, "tool.stepLimit", _SKIP_STEP_LIMIT)
                         continue
                     own_calls += 1
-                    if orientation:
-                        memory.orientation_calls += 1
-                    closed = orch_tools.locked(
-                        call.name or "", call.arguments or "", open_names, write_open=write_open
-                    )
+                    closed = orch_tools.locked(call.name or "", open_names)
                     if closed is not None:
                         # Not run: the schema did not offer it on this turn.
                         error_key, detail = closed
@@ -545,7 +541,6 @@ def _orchestrator_action(
                         return action
                     memory.orch_failed_thinks += 1
                     memory.orch_failed_tools = 0
-                    memory.allow_own_tools = True
                     emit_log(
                         "warn",
                         "run.orchestrator.toolThink",
@@ -564,24 +559,13 @@ def _orchestrator_action(
                     messages.append(LlmMessage(role="user", content=note))
                 if own_calls >= cap and offered:
                     offered = []
-                    if orientation:
-                        emit_log(
-                            "warn",
-                            "run.orchestrator.orientationCap",
-                            node_id=orch.node_id,
-                            payload={"calls": memory.orientation_calls},
-                        )
-                        messages.append(
-                            LlmMessage(role="user", content=_ORIENTATION_CAP_NOTE.format(n=memory.orientation_calls))
-                        )
-                    else:
-                        emit_log(
-                            "warn",
-                            "run.orchestrator.toolCap",
-                            node_id=orch.node_id,
-                            payload={"calls": own_calls, "max": cap},
-                        )
-                        messages.append(LlmMessage(role="user", content=_TOOL_CAP_NOTE.format(n=own_calls)))
+                    emit_log(
+                        "warn",
+                        "run.orchestrator.toolCap",
+                        node_id=orch.node_id,
+                        payload={"calls": own_calls, "max": cap},
+                    )
+                    messages.append(LlmMessage(role="user", content=_TOOL_CAP_NOTE.format(n=own_calls)))
                 continue
             if result.tool_calls:
                 offered = []
@@ -701,6 +685,8 @@ def _orchestrator_action(
                 memory.orch_failed_tools = 0
                 memory.orch_failed_thinks = 0
             parsed["_via"] = via
+            if say and kind == "call":
+                parsed["_say"] = say
             action = parsed
             return _tag_tokens(action, result, out_final)
         return None
@@ -720,7 +706,6 @@ def _orchestrator_action(
                     "end": (action or {}).get("action") or ("stopped" if ctrl.stop_event.is_set() else "none"),
                     "capped": own_calls >= cap,
                     "withdrawn": sorted(withdrawn),
-                    "orientation": orientation,
                 },
             )
 

@@ -353,6 +353,7 @@ export function ArchitectPage() {
               onSend={send}
               onAbort={() => handle.current?.abort()}
               onKeepAlive={() => void keepAlive()}
+              draftKey={selectedId ?? 'new'}
             />
           </div>
           <WidthGrip label={t('architect.split')} share={share} onChange={setShare} />

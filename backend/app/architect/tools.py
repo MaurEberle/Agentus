@@ -159,20 +159,25 @@ def _list_models(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
     rows = []
     for item in installed.items:
         size = round((item.size_bytes or 0) / 1e9, 1)
+        # null: Ollama has not reported it yet, which is not the same as false.
+        known = not item.info_missing
         rows.append(
             {
                 "name": item.name,
-                "kind": item.kind,
+                "kind": item.kind if known else None,
                 "parameters": item.parameter_size,
                 "context": item.context_length,
-                "tools": item.tools,
-                "thinking": item.thinking,
-                "vision": item.vision,
+                "tools": item.tools if known else None,
+                "thinking": item.thinking if known else None,
+                "vision": item.vision if known else None,
                 "sizeGB": size,
                 "fitsGpu": (size * 1.15 <= vram) if vram else None,
             }
         )
-    return ToolResult(_json({"models": rows, "gpuVramGB": vram}), "architect.tool.models", {"count": len(rows)})
+    result: dict[str, Any] = {"models": rows, "gpuVramGB": vram}
+    if any(item.info_missing for item in installed.items):
+        result["note"] = "null means Ollama has not reported it yet; call list_models again in a moment."
+    return ToolResult(_json(result), "architect.tool.models", {"count": len(rows)})
 
 
 def _environment(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
@@ -451,7 +456,9 @@ def app_lookup() -> Lookup:
         else {
             tag_key(item.name): {
                 "name": item.name,
-                "tools": item.tools,
+                # None: not reported yet; the check names a model without tools only when it knows.
+                "tools": None if item.info_missing else item.tools,
+                "pending": item.info_missing,
                 "moe": item.kind == "moe" or (item.expert_count or 0) > 1,
                 "context": item.context_length,
                 "embedding": item.kind == "embedding",

@@ -44,6 +44,8 @@ type ArchitectUi = {
   pick: ModelPick | null;
   /** Open entries of the brief accordion; they stay open across sessions. */
   briefOpen: string[];
+  /** Typed, unsent chat text per session ('new' without one): it outlives a switch to another module. */
+  chatDrafts: Record<string, string>;
   select: (id: string | null) => void;
   startNew: () => void;
   setShare: (share: number) => void;
@@ -51,6 +53,7 @@ type ArchitectUi = {
   setBriefShare: (share: number) => void;
   setPick: (pick: ModelPick) => void;
   setBriefOpen: (open: string[]) => void;
+  setChatDraft: (key: string, text: string) => void;
 };
 
 export const useArchitectUi = create<ArchitectUi>((set) => ({
@@ -61,6 +64,7 @@ export const useArchitectUi = create<ArchitectUi>((set) => ({
   briefShare: loadStored(BRIEF_SHARE_KEY, BRIEF_SHARE),
   pick: null,
   briefOpen: ['goal'],
+  chatDrafts: {},
   select: (selectedId) => set({ selectedId, fresh: false }),
   startNew: () => set({ selectedId: null, fresh: true }),
   setShare: (share) => set({ share: Math.min(0.7, Math.max(0.35, share)) }),
@@ -76,4 +80,11 @@ export const useArchitectUi = create<ArchitectUi>((set) => ({
   },
   setPick: (pick) => set({ pick }),
   setBriefOpen: (briefOpen) => set({ briefOpen }),
+  setChatDraft: (key, text) =>
+    set((state) => {
+      const chatDrafts = { ...state.chatDrafts };
+      if (text) chatDrafts[key] = text;
+      else delete chatDrafts[key];
+      return { chatDrafts };
+    }),
 }));

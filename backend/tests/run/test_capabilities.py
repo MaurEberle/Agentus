@@ -88,16 +88,17 @@ def test_tool_summary_names_the_tools_of_an_agent() -> None:
     assert tool_summary(bare, "ag") == "none"
 
 
-def test_overview_says_what_is_open_now_and_what_opens_later() -> None:
+def test_overview_says_what_is_open_on_this_turn() -> None:
+    """Every connected tool is open from the start; a withdrawn or capped one is not open on this turn."""
     from app.run.capabilities import orchestrator_tool_overview
 
     compiled = compile_document(_doc(), network_id="n", network_name="mini")
-    reading = orchestrator_tool_overview(compiled, "ag", ["file_access"])
-    assert reading.startswith("Files: you can read files in C:/dev/hello4 yourself (search with text")
-    assert "changing them opens only after an agent call failed or during a takeover." in reading
-    assert "- Terminal (terminal): runs one allowed program (git, python, npm, node) in C:/dev/hello4; opens only after" in reading
-    repair = orchestrator_tool_overview(compiled, "ag", ["file_access", "terminal"])
-    assert "in C:/dev/hello4; open now." in repair
+    opened = orchestrator_tool_overview(compiled, "ag", ["file_access", "terminal"])
+    assert opened.startswith("Files: you can read and change files in C:/dev/hello4 yourself (search with text")
+    assert "- Terminal (terminal): runs one allowed program (git, python, npm, node) in C:/dev/hello4; open now." in opened
+    assert "opens only after" not in opened
+    withdrawn = orchestrator_tool_overview(compiled, "ag", ["file_access"])
+    assert "in C:/dev/hello4; not open on this turn." in withdrawn
     closed = orchestrator_tool_overview(compiled, "ag", [])
     assert closed.startswith("Files: your file access in C:/dev/hello4 is not open on this turn.")
 
@@ -113,7 +114,7 @@ def test_overview_without_file_access_and_with_read_only_files() -> None:
     compiled = compile_document(AgentNetworkDocument.model_validate(raw), network_id="n", network_name="mini")
     text = orchestrator_tool_overview(compiled, "ag", [])
     assert text.startswith("Files: you have no file access. To read or check a file, call an agent with file access")
-    assert "- Websuche (web_search): searches the web and returns titles, links and snippets; opens only after" in text
+    assert "- Websuche (web_search): searches the web and returns titles, links and snippets; not open on this turn." in text
     raw["nodes"].append(
         {
             "id": "ro",
@@ -147,15 +148,5 @@ def test_overview_names_an_mcp_server(api_env) -> None:
     raw["edges"].append({"id": "em", "source": "m", "sourceHandle": "tool", "target": "ag", "targetHandle": "tool"})
     compiled = compile_document(AgentNetworkDocument.model_validate(raw), network_id="n", network_name="mini")
     text = orchestrator_tool_overview(compiled, "ag", [])
-    assert "- Dateien (MCP server): read_file, list_dir; opens only after an agent call failed" in text
+    assert "- Dateien (MCP server): read_file, list_dir; not open on this turn." in text
     assert tool_summary(compiled, "ag") == "MCP server Dateien"
-
-
-def test_overview_in_repair_mode_says_files_can_change_now() -> None:
-    """Review finding 1: in repair mode it still said changing files opens only after a failure."""
-    from app.run.capabilities import orchestrator_tool_overview
-
-    compiled = compile_document(_doc(), network_id="n", network_name="mini")
-    repair = orchestrator_tool_overview(compiled, "ag", ["file_access", "terminal"], write_open=True)
-    assert repair.startswith("Files: you can read and change files in C:/dev/hello4 on this turn")
-    assert "opens only after an agent call failed" not in repair.split("\n", 1)[0]

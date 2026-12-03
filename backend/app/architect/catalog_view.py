@@ -139,11 +139,13 @@ SEARCH_SERVICES = (
 
 
 def credentials() -> list[dict[str, str]]:
-    """Credentials set up in the app: name and kind only, never a secret."""
+    """Credentials set up in the app: id, name and kind, never a secret."""
     try:
         from app.db.credentials import list_credentials
 
-        return [{"name": str(row["name"]), "kind": str(row["kind"])} for row in list_credentials()]
+        return [
+            {"id": str(row["id"]), "name": str(row["name"]), "kind": str(row["kind"])} for row in list_credentials()
+        ]
     except Exception:
         log.debug("credentials unavailable", exc_info=True)
         return []
@@ -152,14 +154,29 @@ def credentials() -> list[dict[str, str]]:
 def credential_overview_lines(rows: list[dict[str, str]] | None = None) -> list[str]:
     """One line per purpose for the system prompt: which credentials exist, how a draft uses them, what is missing."""
     rows = credentials() if rows is None else rows
+    # Names need not be unique ('Test' for xAI, Brave and OpenAI): those get their id.
+    counts: dict[str, int] = {}
+    for row in rows:
+        key = str(row["name"]).strip().lower()
+        counts[key] = counts.get(key, 0) + 1
+
+    def label(row: dict[str, str]) -> str:
+        repeated = counts[str(row["name"]).strip().lower()] > 1 and row.get("id")
+        return f"'{row['name']}' ({row['kind']}" + (f", id {row['id']})" if repeated else ")")
+
     lines = []
     for heading, kinds, use, missing in _CREDENTIAL_GROUPS:
-        names = ", ".join(f"'{row['name']}' ({row['kind']})" for row in rows if row["kind"] in kinds)
+        names = ", ".join(label(row) for row in rows if row["kind"] in kinds)
         if names:
             lines.append(f"- {heading}: {names}. Use: {use}.")
         elif missing:
             lines.append(f"- {heading}: {missing}.")
     lines.append(f"- {SEARCH_SERVICES}")
+    if any(count > 1 for count in counts.values()):
+        lines.append(
+            "- Some credentials share a name. The draft picks the one whose kind fits the node; "
+            "when that is still unclear, write the id instead of the name."
+        )
     return lines
 
 

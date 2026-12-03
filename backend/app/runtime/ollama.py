@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from collections.abc import Iterable
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future
+from concurrent.futures import TimeoutError as FutureTimeout
+from concurrent.futures import wait as wait_futures
 from typing import Any
 
 from app.common.http import client
@@ -26,6 +29,17 @@ _block_counts: dict[str, int] = {}
 _moe_flags: dict[str, bool] = {}
 _show_seen: set[str] = set()
 _show_payloads: dict[str, dict[str, Any]] = {}
+
+# /api/show reads the GGUF header. From a cold disk Ollama took up to 39 s per model with
+# eight at once (2026-12-03), so a short timeout made every model look like one without
+# tools. One request per model runs in the background with a long timeout; callers wait
+# only as long as they can afford, and a model not read yet stays unknown.
+_SHOW_TIMEOUT_SEC = 120.0
+_SHOW_WAIT_SEC = 5.0
+_LIST_SHOW_WAIT_SEC = 8.0
+_show_slots = threading.BoundedSemaphore(8)
+_show_lock = threading.Lock()
+_show_running: dict[str, Future[None]] = {}
 
 
 def _root(base_url: str | None) -> str:
@@ -170,10 +184,10 @@ def _remember_show(key: str, payload: object) -> None:
     _show_seen.add(key)
 
 
-def _fetch_show(tag: str, base_url: str | None) -> object:
+def _fetch_show(tag: str, base_url: str | None, *, timeout_sec: float = _SHOW_TIMEOUT_SEC) -> object:
     url = f"{_root(base_url)}/api/show"
     try:
-        with client(timeout_sec=5.0) as http:
+        with client(timeout_sec=timeout_sec) as http:
             response = http.post(url, json={"model": tag})
         raise_for_status(response)
         return response_json(response)
@@ -185,8 +199,45 @@ def _fetch_show(tag: str, base_url: str | None) -> object:
         raise RuntimeApiError("runtime.modelInfoFailed", detail=tag) from exc
 
 
-def ensure_model_show(tag: str, *, base_url: str | None = None, required: bool = False) -> bool:
-    """Read ``/api/show`` once. A required failure raises ``runtime.modelInfoFailed``."""
+def _load_show(name: str, base_url: str | None, key: str, future: Future[None]) -> None:
+    try:
+        with _show_slots:
+            payload = _fetch_show(name, base_url)
+        _remember_show(key, payload)
+    except Exception as exc:
+        log.error("ollama /api/show failed model=%s key=%s", name, getattr(exc, "error_key", type(exc).__name__))
+        future.set_exception(exc)
+    else:
+        future.set_result(None)
+
+
+def _show_future(name: str, base_url: str | None) -> Future[None]:
+    """The running ``/api/show`` for ``name``, or a new one: never two at once for a model."""
+    key = _cache_key(name, base_url)
+    with _show_lock:
+        running = _show_running.get(key)
+        if running is not None and not running.done():
+            return running
+        future: Future[None] = Future()
+        _show_running[key] = future
+    # A daemon thread: a request Ollama is still working on must not hold up quitting the app.
+    threading.Thread(target=_load_show, args=(name, base_url, key, future), name="ollama-show", daemon=True).start()
+    return future
+
+
+def ensure_model_show(
+    tag: str,
+    *,
+    base_url: str | None = None,
+    required: bool = False,
+    wait: float | None = None,
+) -> bool:
+    """Read ``/api/show`` once.
+
+    Waits ``wait`` seconds; by default 5, or until Ollama answers when ``required``. The
+    request goes on after a wait runs out, and a later call finds its result. A required
+    failure raises ``runtime.modelInfoFailed``.
+    """
     name = (tag or "").strip()
     if not name:
         if required:
@@ -195,16 +246,20 @@ def ensure_model_show(tag: str, *, base_url: str | None = None, required: bool =
     key = _cache_key(name, base_url)
     if key in _show_seen:
         return True
+    budget = wait if wait is not None else (_SHOW_TIMEOUT_SEC + 5.0 if required else _SHOW_WAIT_SEC)
     try:
-        payload = _fetch_show(name, base_url)
+        _show_future(name, base_url).result(timeout=budget)
+    except FutureTimeout:
+        log.warning("ollama /api/show still running model=%s after %.0f s", name, budget)
+        if required:
+            raise RuntimeApiError("runtime.modelInfoFailed", detail=name) from None
+        return False
     except RuntimeApiError as exc:
-        log.error("ollama /api/show failed model=%s key=%s", name, exc.error_key)
         if not required:
             return False
         if exc.error_key == "runtime.modelInfoFailed":
             raise
         raise RuntimeApiError("runtime.modelInfoFailed", status=exc.status, detail=name) from exc
-    _remember_show(key, payload)
     return True
 
 
@@ -296,19 +351,13 @@ def list_ollama_models(*, base_url: str | None = None) -> list[OllamaModel]:
         )
     if not out:
         return out
-    with ThreadPoolExecutor(max_workers=min(8, len(out))) as pool:
-        flags = list(pool.map(lambda name: _listed_moe(name, base_url), [item.name for item in out]))
-    return [item.model_copy(update={"moe": flag}) for item, flag in zip(out, flags, strict=True)]
-
-
-def _listed_moe(name: str, base_url: str | None) -> bool:
-    """Mixture of experts from ``/api/show``. A failed lookup stays a normal model."""
-    try:
-        if not ensure_model_show(name, base_url=base_url, required=False):
-            return False
-    except RuntimeApiError:
-        return False
-    return bool(_moe_flags.get(_cache_key(name, base_url), False))
+    unread = [item.name for item in out if _cache_key(item.name, base_url) not in _show_seen]
+    if unread:
+        _, pending = wait_futures([_show_future(name, base_url) for name in unread], timeout=_LIST_SHOW_WAIT_SEC)
+        if pending:
+            log.info("ollama /api/show not answered yet for %d of %d models", len(pending), len(out))
+    # A model whose show is not read yet stays a normal model; cached_show() says it is unknown.
+    return [item.model_copy(update={"moe": _moe_flags.get(_cache_key(item.name, base_url), False)}) for item in out]
 
 
 def tag_key(name: str) -> str:

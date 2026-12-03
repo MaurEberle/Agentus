@@ -769,11 +769,10 @@ def test_orchestrator_calls_a_connected_tool_without_keeping_the_result(monkeypa
     )
     stored = _drive(monkeypatch, _complete, doc=doc)
     assert stored["outcome"] == "succeeded", stored.get("error_message")
-    # Checking tools from the start: list and read, but no write before a failure.
+    # Own tools from the start (Reiseplaner run, 2026-11-30): reading and writing.
     first = next(item for item in seen_tools[0] if (item.get("function") or {}).get("name") == "file_access")
     actions = first["function"]["parameters"]["properties"]["action"]["enum"]
-    assert "list" in actions and "read" in actions
-    assert "write" not in actions and "delete" not in actions
+    assert "list" in actions and "read" in actions and "write" in actions
     assert any(
         tools and any((item.get("function") or {}).get("name") == "file_access" for item in tools)
         for tools in seen_tools

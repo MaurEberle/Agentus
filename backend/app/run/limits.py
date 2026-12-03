@@ -67,18 +67,11 @@ IDLE_NUDGE_DECISIONS = 4
 MAX_IDLE_DECISIONS = 8
 # Unreadable decisions in a row that the runtime turned into a think after a reply.
 MAX_UNREADABLE_STREAK = 2
-# Own tool calls of the orchestrator before its first agent call (looking around).
-# Then its tools are withheld until it has called an agent.
-MAX_ORIENTATION_CALLS = 10
 # The same error from the same tool in a row withdraws that tool for the rest of the decision.
 MAX_SAME_TOOL_ERRORS = 3
-# Repeats of an own tool call with the same arguments in one decision. They do not run;
-# the second repeat withdraws the tool for the rest of the decision.
+# Repeats of a tool call with the same arguments: in one orchestrator decision, or in one
+# agent task since its last change. They do not run; the second repeat withdraws the tool.
 MAX_REPEATED_CALLS = 2
-# Own tool calls per decision while the orchestrator may only read (no failure yet).
-# MAX_ORCHESTRATOR_TOOL_CALLS applies after a failure or in a takeover.
-# Orchestrator node setting maxReadCalls overrides it (NODE_TOOL_CALLS_MIN..MAX).
-MAX_READ_DECISION_CALLS = 15
 # Extra attempts after an unreadable orchestrator decision. Not part of the step cap.
 MAX_CONTROL_REPAIRS = 2
 # One same-prompt retry when the model died before any tool succeeded.

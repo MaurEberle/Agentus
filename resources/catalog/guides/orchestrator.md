@@ -19,7 +19,7 @@ llm ─▶ orchestrator, llm ─▶ agents; tools ─▶ the agents (and the chi
 - One channel from the orchestrator to every agent (link orchestrator → agent). No message edges between agents.
 - The orchestrator's message output goes to an `end` (or to a router whose outputs lead only to ends).
 - Every agent and the orchestrator need exactly one LLM edge. The chief usually gets the strongest model; agents may share one.
-- Tools connect to the agents that use them. The chief may read files itself at any time; changing files, the terminal and other tools it uses only after an agent call failed.
+- Tools connect to the agents that use them. The chief can use its own tools from the start: to check results, look things up, put the agents' results together and finish, for example writing the final report. Work that matches an agent's role stays with that agent. Do not give file work to an agent without a file tool.
 
 ## Draft skeleton
 ```json

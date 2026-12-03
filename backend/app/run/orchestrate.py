@@ -6,6 +6,7 @@ import json
 import re
 
 from app.help.visible import strip_think, think_inner
+from app.run.today import today_section
 from app.runtime.models import ToolCall
 
 _ACTIONS = {"ask", "call", "reply", "finish", "think"}
@@ -18,8 +19,9 @@ _MAX_SALVAGED_TASK = 500
 
 _ROLE = """# Role
 You orchestrate this agent network: you plan, delegate tasks to the agents, check their results and accept them.
-The agents do the work: code, files, project setup, installing, builds, tests and git. You do not implement anything yourself.
-Your first decision is a call to an agent, or an ask when a missing detail would change the task.
+Work that matches an agent's role goes to that agent: code, project setup, installing, builds, tests, git, research.
+Your own tools, if you have any, are for checking results, looking things up, putting the agents' results together and finishing, for example writing the final document from their results. Do not do an agent's job yourself while that agent can do it.
+Start with a call to an agent, an ask when a missing detail would change the task, or your own tools when the first step needs them.
 If an agent fails again and again, the runtime can hand that one step to you as a takeover. It says so when it happens.
 You are the only voice in the run chat. Agents do not speak to the user.
 """
@@ -34,7 +36,7 @@ Call one agent at a time, wait for the result, then decide again. You may call t
 Call by the name or id in the roster below.
 The task field is a short instruction of a few sentences. Do not paste an agent result into it.
 To attach an agent's stored text, set source to that agent's id or name. You write the id, not the text. The runtime attaches the stored text, including from an agent that has tools. If you omit source while exactly one agent has stored text, the runtime attaches that text. Set source to "none" to send only the task.
-A status line without a successful write or delete means no file was written or deleted. An agent that returned text completed that text. An agent with tools may answer with text only; its status line then says text only. Check that text against its task. If the task needed a tool or a file change, call the same agent again with \"retry\": true in the call object and say what is missing. File work belongs to agents that write or delete. Before finish, those files must exist.
+A status line without a successful write or delete means no file was written or deleted. An agent that returned text completed that text. An agent with tools may answer with text only; its status line then says text only. Check that text against its task. If the task needed a tool or a file change, call the same agent again with \"retry\": true in the call object and say what is missing. Do not give file work to an agent without a file tool: it can only answer with text. Before finish, the files the task asks for must exist.
 
 Roster:
 {roster}
@@ -89,21 +91,12 @@ To check something, call an agent that has the tool and say in the task what it 
 """
 
 
-def _joined(items: list[str]) -> str:
-    if len(items) <= 1:
-        return "".join(items)
-    return ", ".join(items[:-1]) + " and " + items[-1]
-
-
 def _tools_section(
     names: list[str],
     *,
     takeover: bool,
-    write_open: bool,
     connected: bool,
-    later: list[str],
     tool_cap: int,
-    orientation_left: int | None,
     capabilities: str,
     overview: str = "",
 ) -> str:
@@ -117,41 +110,14 @@ def _tools_section(
     if not names:
         if not connected:
             return _NO_TOOLS
-        if orientation_left is not None:
-            return (
-                "# Your tools\n"
-                "Not available now: you used your tool calls for looking around before the first agent call. "
-                "Call an agent or ask.\n" + reach
-            )
         return "# Your tools\nNot available on this turn. Call an agent or ask.\n" + reach
     rules = _TOOL_RULES.format(cap=tool_cap)
-    listed = ", ".join(names)
-    if takeover:
-        head = f"# Your tools\nAvailable now: {listed}.\n"
-    elif write_open:
-        head = (
-            "# Your tools: repairing a failed step\n"
-            f"An agent call failed. Available now: {listed}.\n"
-            "Use them to inspect and repair that one failed step. A new or larger task still goes to an agent. "
-            "This access ends with your next agent call.\n"
+    head = f"# Your tools\nAvailable now: {', '.join(names)}.\n"
+    if not takeover:
+        head += (
+            "Use them to check the agents' work, look things up, put the results together and finish. "
+            "Work that matches an agent's role still goes to that agent.\n"
         )
-    else:
-        before = ""
-        if orientation_left is not None:
-            before = (
-                f" Before your first agent call you may use at most {orientation_left} more tool calls; "
-                "then call an agent."
-            )
-        head = (
-            "# Your tools: reading files only\n"
-            f"Available now: {listed}. Use them only to read: list, tree, stat, read and search.\n"
-            "Look at the project briefly before your first call, and check the files after an agent step, "
-            f"so you judge the current files.{before}\n"
-            "Do not change files, create projects, install packages, build or run anything: "
-            "that is the agents' work.\n"
-        )
-        if later and not reach:
-            head += f"After an agent call failed you also get {_joined(later)} to repair that step.\n"
     section = head + reach + rules
     if capabilities.strip():
         section += "\n" + capabilities.strip() + "\n"
@@ -164,11 +130,8 @@ def orchestrator_instructions(
     tool_names: list[str] | None = None,
     *,
     takeover: bool = False,
-    write_open: bool = True,
     tool_cap: int = 50,
     tools_connected: bool | None = None,
-    later: list[str] | None = None,
-    orientation_left: int | None = None,
     capabilities: str = "",
     overview: str = "",
     agent_tools: dict[str, str] | None = None,
@@ -176,7 +139,7 @@ def orchestrator_instructions(
     """The orchestrator's system prompt in fixed sections.
 
     Role, agents, tools (only those it has now), takeover (only when active),
-    data, and the decision format last. One running text mixed the role with
+    data, today's date, and the decision format last. One running text mixed the role with
     tool rules, and a weak model followed the tool text and built the app itself
     (Dev Team run, 2026-11-17).
     """
@@ -195,17 +158,14 @@ def orchestrator_instructions(
     tools = _tools_section(
         names,
         takeover=takeover,
-        write_open=write_open,
         connected=connected,
-        later=list(later or []),
         tool_cap=tool_cap,
-        orientation_left=orientation_left,
         capabilities=capabilities,
         overview=overview,
     )
     if tools:
         parts.append(tools)
-    parts.extend([_DATA, _DECISION])
+    parts.extend([_DATA, today_section(), _DECISION])
     protocol = "\n".join(part.rstrip("\n") + "\n" for part in parts)
     extra = user_prompt.strip()
     if extra:

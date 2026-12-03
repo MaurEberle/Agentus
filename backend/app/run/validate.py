@@ -194,8 +194,14 @@ def _check_tool_root(node, kind_key: str, errors: list) -> None:
         return
     try:
         root_path = Path(root).expanduser()
-        if not root_path.is_absolute() or is_forbidden_root(root_path):
+        # "C:" alone is relative to Windows but meant as the drive (settings/model.ts says so too).
+        bare_drive = len(root) == 2 and root[0].isalpha() and root[1] == ":"
+        if bare_drive or is_forbidden_root(root_path):
             errors.append(_err(f"graph.{kind_key}.root", node.id))
+            return
+        if not root_path.is_absolute():
+            # Its own message: "not a drive root" for travel/plans sent the architect in circles (2026-11-30).
+            errors.append(_err(f"graph.{kind_key}.rootRelative", node.id))
             return
     except (ValueError, OSError):
         errors.append(_err(f"graph.{kind_key}.root", node.id))

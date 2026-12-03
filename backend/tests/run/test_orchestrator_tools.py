@@ -1,7 +1,7 @@
 """Dev Team run, 2026-11-17: the orchestrator built the app itself with a terminal whose folder was gone.
 
-Reading files only before a failure, the sectioned prompt, the orientation limit,
-same-error withdrawal, switched-off tools and the folder check before a run.
+Own tools from the start (Reiseplaner run, 2026-11-30), the sectioned prompt, same-error
+withdrawal, switched-off tools and the folder check before a run.
 """
 
 from __future__ import annotations
@@ -76,7 +76,8 @@ def _record_execute(monkeypatch) -> list[dict]:
     return executed
 
 
-def test_before_a_failure_the_orchestrator_reads_files_and_has_no_terminal(monkeypatch, api_env) -> None:
+def test_the_orchestrator_has_all_its_tools_from_the_start(monkeypatch, api_env) -> None:
+    """Reiseplaner run, 2026-11-30: the chief could not write until an agent call failed."""
     executed = _record_execute(monkeypatch)
     first: dict = {}
 
@@ -86,71 +87,45 @@ def test_before_a_failure_the_orchestrator_reads_files_and_has_no_terminal(monke
         if not first:
             first["system"] = req.messages[0].content or ""
             first["names"] = _names(req)
-            assert not _can_write(req)
-            return _calls(("terminal", '{"command":"npm create vite@latest ."}'), ("file_access", '{"action":"tree","path":"."}'))
+            assert _can_write(req)
+            return _calls(("terminal", '{"command":"git status"}'), ("file_access", '{"action":"tree","path":"."}'))
         return _ok('{"action":"finish","text":"Fertig."}')
 
     stored = _drive(monkeypatch, _complete, doc=_with_terminal(_orch_files_doc()))
-    assert stored["outcome"] == "succeeded"
-    assert first["names"] == ["file_access"]
-    system = first["system"]
-    assert "# Your tools: reading files only" in system
-    assert "Tool name: terminal." not in system and "Write (" not in system
-    # The overview names each connected tool and when it opens.
-    assert "Files: you can read files in C:/stories yourself" in system
-    assert "changing them opens only after an agent call failed or during a takeover" in system
-    assert "(terminal): runs one allowed program" in system
-    # The terminal call never ran; the tree did.
-    assert [item["kind"] for item in executed] == ["file_access"]
-    locked = _payloads(stored, "run.orchestrator.toolLocked")
-    assert locked == [{"name": "terminal", "error": "tool.notOffered"}]
-
-
-def test_after_a_failure_the_terminal_opens(monkeypatch, api_env) -> None:
-    executed = _record_execute(monkeypatch)
-    seen: list[list[str]] = []
-
-    def _complete(req, should_abort=None, on_progress=None):
-        if not _is_orch(req):
-            return _ok("")  # empty result: the agent call failed
-        seen.append(_names(req))
-        if any(message.role == "tool" for message in req.messages):
-            return _ok('{"action":"finish","text":"Fertig."}')
-        if "terminal" in _names(req):
-            assert "Tool name: terminal." in (req.messages[0].content or "")
-            return _calls(("terminal", '{"command":"git status"}'))
-        return _ok('{"action":"call","agent":"Schreiber","task":"schreib"}')
-
-    stored = _drive(monkeypatch, _complete, doc=_with_terminal(_orch_files_doc()))
     assert stored["outcome"] == "succeeded", stored.get("error_message")
-    assert seen[0] == ["file_access"]
-    assert "terminal" in seen[1]
-    assert [item["kind"] for item in executed] == ["terminal"]
+    assert sorted(first["names"]) == ["file_access", "terminal"]
+    system = first["system"]
+    assert "# Your tools\nAvailable now:" in system and "Work that matches an agent's role still goes to that agent" in system
+    assert "Tool name: terminal." in system and "Write (" in system
+    # The overview names each connected tool and that it is open.
+    assert "Files: you can read and change files in C:/stories yourself" in system
+    assert "(terminal): runs one allowed program" in system and "open now" in system
+    assert "opens only after" not in system and "reading files only" not in system
+    assert "# Today\nToday is " in system
+    assert sorted(item["kind"] for item in executed) == ["file_access", "terminal"]
+    assert "run.orchestrator.toolLocked" not in _messages(stored)
 
 
-def test_looking_around_before_the_first_call_is_limited(monkeypatch, api_env) -> None:
+def test_looking_around_before_the_first_call_has_no_extra_limit(monkeypatch, api_env) -> None:
     executed = _record_execute(monkeypatch)
-    state = {"orch": 0, "after_cap": None, "read": 0}
+    state = {"read": 0}
 
     def _complete(req, should_abort=None, on_progress=None):
         if not _is_orch(req):
             return _ok("erledigt")
-        state["orch"] += 1
         blob = "\n".join(message.content or "" for message in req.messages)
         if "characters:" in blob:
             return _ok('{"action":"finish","text":"Fertig."}')
-        if req.tools:
-            state["read"] += 4
+        if req.tools and state["read"] < 16:
             first = state["read"]
+            state["read"] += 4
             return _calls(*[("file_access", f'{{"action":"read","path":"f{first + i}.txt"}}') for i in range(4)])
-        state["after_cap"] = "No more tools until you have called an agent" in blob
         return _ok('{"action":"call","agent":"Schreiber","task":"schreib"}')
 
     stored = _drive(monkeypatch, _complete, doc=_orch_files_doc())
     assert stored["outcome"] == "succeeded", stored.get("error_message")
-    assert len(executed) == 10
-    assert state["after_cap"] is True
-    assert _payloads(stored, "run.orchestrator.orientationCap") == [{"calls": 10}]
+    assert len(executed) == 16
+    assert "run.orchestrator.orientationCap" not in _messages(stored)
 
 
 def test_the_same_error_three_times_withdraws_the_tool(monkeypatch, api_env) -> None:

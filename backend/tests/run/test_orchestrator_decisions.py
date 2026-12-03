@@ -1,7 +1,7 @@
 """Dev Team run, 2026-11-17 (19:52): the orchestrator read one file 43 times while writing "now I call the Junior".
 
 Decision tools next to own tools, repeated calls that do not run, the note for an
-announcement without a decision, and the read budget per decision (15 since run 4f895701).
+announcement without a decision, the tool budget per decision, and the text next to a call.
 """
 
 from __future__ import annotations
@@ -136,7 +136,7 @@ def test_an_announcement_without_a_decision_is_answered(monkeypatch, api_env) ->
     assert state["read"] == 1
 
 
-def test_reading_only_allows_fifteen_calls_per_decision(monkeypatch, api_env) -> None:
+def test_tool_calls_per_decision_are_capped_at_fifty(monkeypatch, api_env) -> None:
     executed = _record_execute(monkeypatch)
     state = {"read": 0}
 
@@ -154,11 +154,11 @@ def test_reading_only_allows_fifteen_calls_per_decision(monkeypatch, api_env) ->
 
     stored = _drive(monkeypatch, _complete, doc=_orch_files_doc())
     assert stored["outcome"] == "succeeded", stored.get("error_message")
-    assert len(executed) == 15
-    assert _payloads(stored, "run.orchestrator.toolCap") == [{"calls": 15, "max": 15}]
+    assert len(executed) == 50
+    assert _payloads(stored, "run.orchestrator.toolCap") == [{"calls": 50, "max": 50}]
 
 
-def test_the_read_budget_comes_from_the_node(monkeypatch, api_env) -> None:
+def test_the_tool_budget_comes_from_the_node(monkeypatch, api_env) -> None:
     executed = _record_execute(monkeypatch)
     state = {"read": 0}
 
@@ -175,19 +175,58 @@ def test_the_read_budget_comes_from_the_node(monkeypatch, api_env) -> None:
         return _ok('{"action":"finish","text":"Fertig."}')
 
     doc = _orch_files_doc()
-    next(node for node in doc["nodes"] if node["id"] == "orch")["data"]["maxReadCalls"] = 6
+    next(node for node in doc["nodes"] if node["id"] == "orch")["data"]["maxToolCalls"] = 6
     stored = _drive(monkeypatch, _complete, doc=doc)
     assert stored["outcome"] == "succeeded", stored.get("error_message")
     assert len(executed) == 6
     assert _payloads(stored, "run.orchestrator.toolCap") == [{"calls": 6, "max": 6}]
 
 
+def test_text_next_to_a_call_reaches_the_chat(monkeypatch, api_env) -> None:
+    """Reiseplaner run, 2026-11-30: the chief's recommendation next to each call never reached the user."""
+    _record_execute(monkeypatch)
+    seen: dict = {}
+    said = "Ich empfehle Antalya und frage jetzt die Flüge an."
+
+    def _complete(req, should_abort=None, on_progress=None):
+        if not _is_orch(req):
+            return _ok("Flüge gefunden.")
+        blob = _blob(req)
+        if "characters:" in blob:
+            seen["course"] = blob
+            return _calls(("finish", '{"text":"Fertig."}'))
+        return _calls(("call_agent", '{"agent":"Schreiber","task":"Suche Flüge."}'), content=said)
+
+    stored = _drive(monkeypatch, _complete, doc=_orch_files_doc())
+    assert stored["outcome"] == "succeeded", stored.get("error_message")
+    texts = [item["content"] for item in (stored["chat"] or [])]
+    assert said in texts and texts.index(said) < texts.index("Fertig.")
+    # The chief sees in its course that the user already read it.
+    assert said in seen["course"]
+
+
+def test_a_decision_written_next_to_a_call_is_not_shown(monkeypatch, api_env) -> None:
+    _record_execute(monkeypatch)
+
+    def _complete(req, should_abort=None, on_progress=None):
+        if not _is_orch(req):
+            return _ok("Flüge gefunden.")
+        if "characters:" in _blob(req):
+            return _calls(("finish", '{"text":"Fertig."}'))
+        return _calls(
+            ("call_agent", '{"agent":"Schreiber","task":"Suche Flüge."}'),
+            content='{"action":"call","agent":"Schreiber","task":"Suche Flüge."}',
+        )
+
+    stored = _drive(monkeypatch, _complete, doc=_orch_files_doc())
+    assert stored["outcome"] == "succeeded", stored.get("error_message")
+    assert not any('"action"' in (item["content"] or "") for item in (stored["chat"] or []))
+
+
 def test_decision_tools_are_mentioned_only_with_tools() -> None:
     plain = orchestrator_instructions("leite", [("ag", "Schreiber", "schreibe")])
     assert "call_agent" not in plain
-    tooled = orchestrator_instructions(
-        "leite", [("ag", "Schreiber", "schreibe")], ["file_access"], write_open=False, tool_cap=10
-    )
+    tooled = orchestrator_instructions("leite", [("ag", "Schreiber", "schreibe")], ["file_access"], tool_cap=10)
     assert "call call_agent, ask_user, reply or finish" in tooled
     assert "Writing that you will call an agent does not call it." in tooled
     assert "up to 10 tools per decision" in tooled

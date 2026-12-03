@@ -19,6 +19,7 @@ LIMIT_KEYS = frozenset(
         "run.agent.thinkLoop",
         "run.agent.toolCap",
         "run.agent.toolFailures",
+        "run.agent.toolWithdrawn",
         "run.agent.window",
         "run.llm.contextCut",
         "run.llmBudget",

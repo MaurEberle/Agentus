@@ -49,6 +49,9 @@ class InstalledModel(ApiModel):
     loaded: bool = False
     vram_bytes: int | None = Field(default=None, alias="vramBytes")
     tags: list[str] = Field(default_factory=list)
+    # Ollama has not answered /api/show for it yet (a cold disk takes a while): capabilities,
+    # kind and sizes are unknown, not absent. A later list has them.
+    info_missing: bool = Field(default=False, alias="infoMissing")
 
 
 class InstalledResponse(ApiModel):
@@ -248,6 +251,7 @@ def list_installed() -> InstalledResponse:
                 loaded=tag_key(model.name) in resident,
                 vram_bytes=vram,
                 tags=stored.get(tag_key(model.name), []),
+                info_missing=payload is None,
                 **shown,
             )
         )

@@ -75,6 +75,20 @@ function webSearchIssues(node: GraphNode, credentials: CredentialListItem[] | un
   return issues;
 }
 
+/** Mirrors graph.*.rootRelative: a full path (C:\…, \\server\share or /…), not travel/plans. */
+function isAbsolutePath(path: string): boolean {
+  const value = path.trim();
+  return /^[A-Za-z]:[\\/]/.test(value) || /^[\\/]{2}/.test(value) || value.startsWith('/');
+}
+
+/** The root of file access, terminal or zip: missing or a drive root, relative, or fine. */
+function rootIssue(node: GraphNode, prefix: 'fileAccess' | 'terminal' | 'zip'): ValidationIssue | null {
+  const root = asString(node.data.rootPath);
+  if (!root || isForbiddenDataRoot(root)) return { nodeId: node.id, messageKey: `network.validation.${prefix}Root` };
+  if (!isAbsolutePath(root)) return { nodeId: node.id, messageKey: `network.validation.${prefix}RootRelative` };
+  return null;
+}
+
 function hasCycle(doc: AgentNetworkDocument): boolean {
   const outgoing = new Map<string, string[]>();
   for (const node of doc.nodes) outgoing.set(node.id, []);
@@ -389,26 +403,13 @@ function validateNode(node: GraphNode, doc: AgentNetworkDocument, options: Valid
       issues.push({ nodeId: node.id, messageKey: 'network.validation.httpCredentialUrl' });
     }
     if (kind === 'web_search') issues.push(...webSearchIssues(node, options.credentials));
-    if (kind === 'file_access') {
-      const root = asString(node.data.rootPath);
-      if (!root || isForbiddenDataRoot(root)) {
-        issues.push({ nodeId: node.id, messageKey: 'network.validation.fileAccessRoot' });
-      }
-    }
+    const rootKind = kind === 'file_access' ? 'fileAccess' : kind === 'terminal' || kind === 'zip' ? kind : null;
+    const rootProblem = rootKind ? rootIssue(node, rootKind) : null;
+    if (rootProblem) issues.push(rootProblem);
     if (kind === 'terminal') {
-      const root = asString(node.data.rootPath);
-      if (!root || isForbiddenDataRoot(root)) {
-        issues.push({ nodeId: node.id, messageKey: 'network.validation.terminalRoot' });
-      }
       const mode = asString(node.data.terminalMode) || 'restricted';
       if (mode !== 'unrestricted' && Array.isArray(node.data.terminalPrograms) && node.data.terminalPrograms.length === 0) {
         issues.push({ nodeId: node.id, messageKey: 'network.validation.terminalPrograms' });
-      }
-    }
-    if (kind === 'zip') {
-      const root = asString(node.data.rootPath);
-      if (!root || isForbiddenDataRoot(root)) {
-        issues.push({ nodeId: node.id, messageKey: 'network.validation.zipRoot' });
       }
     }
   }

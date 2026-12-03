@@ -27,6 +27,8 @@ MIN_PARAMETERS_B = 4.0
 SMALL_PARAMETERS_B = 14.0
 SHORT_CONTEXT = 32_768
 ARCHITECT_CONTEXT = 32_768
+# How long the start check waits for Ollama to read a model it has not shown yet.
+MODEL_INFO_WAIT_SEC = 30.0
 _WATCH_EVERY = 15.0
 
 
@@ -118,6 +120,14 @@ def check_model(provider: str, model: str, credential_id: str | None) -> ModelCh
     item = next((row for row in installed.items if tag_key(row.name) == tag_key(model)), None)
     if item is None:
         return ModelCheck(ok=False, reasons=["architect.model.notInstalled"], local=True)
+    if item.info_missing:
+        # Ollama is still reading the model from disk: wait for this one model, then look again.
+        from app.runtime.ollama import ensure_model_show
+
+        ensure_model_show(item.name, wait=MODEL_INFO_WAIT_SEC)
+        item = next((row for row in list_installed().items if tag_key(row.name) == tag_key(model)), item)
+        if item.info_missing:
+            return ModelCheck(ok=False, reasons=["architect.model.infoMissing"], local=True)
     size = parameters_b(item.parameter_size)
     reasons: list[str] = []
     warnings: list[str] = []

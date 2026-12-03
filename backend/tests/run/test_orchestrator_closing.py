@@ -117,13 +117,13 @@ def test_tool_markup_as_text_never_reaches_the_chat(monkeypatch, api_env) -> Non
                 model="m",
                 finish_reason="tool_calls",
             )
-        # The read budget is used up; the model writes the next read as markup.
+        # The tool budget of the decision is used up; the model writes the next read as markup.
         return _ok(xml)
 
     stored = _drive(monkeypatch, _complete, doc=_orch_files_doc())
     assert stored["outcome"] == "succeeded", stored.get("error_message")
     assert state["decide_note"] is True
-    assert len(executed) == 15
+    assert len(executed) == 50
     assert not any("<tool_call>" in text for text in _chat(stored))
 
 

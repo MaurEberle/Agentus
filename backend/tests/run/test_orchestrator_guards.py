@@ -1,7 +1,7 @@
 """Dev Team run, 2026-11-16: the orchestrator looped instead of taking the task over.
 
-Checking tools from the start, write access after a failure, tool steps written
-as JSON, the progress guard, takeover after failed calls, and node limits.
+Own tools from the start, tool steps written as JSON, the progress guard, takeover
+after failed calls, and node limits.
 """
 
 from __future__ import annotations
@@ -44,7 +44,8 @@ def _record_execute(monkeypatch) -> list[dict]:
     return executed
 
 
-def test_orchestrator_checks_files_but_may_not_write_before_a_failure(monkeypatch, api_env) -> None:
+def test_orchestrator_may_write_from_the_first_decision(monkeypatch, api_env) -> None:
+    """Reiseplaner run, 2026-11-30: no agent had file access and the chief could not write yet."""
     executed = _record_execute(monkeypatch)
     rounds = {"n": 0}
 
@@ -53,7 +54,7 @@ def test_orchestrator_checks_files_but_may_not_write_before_a_failure(monkeypatc
             return _ok("erledigt")
         rounds["n"] += 1
         if rounds["n"] == 1:
-            assert req.tools and not _can_write(req)
+            assert req.tools and _can_write(req)
             return CompletionResult(
                 content=None,
                 tool_calls=[
@@ -63,30 +64,27 @@ def test_orchestrator_checks_files_but_may_not_write_before_a_failure(monkeypatc
                 model=req.model,
                 finish_reason="tool_calls",
             )
-        if rounds["n"] == 2:
-            assert "tool.writeLocked" in _blob(req)
-            return _ok('{"action":"finish","text":"Fertig."}')
         return _ok('{"action":"finish","text":"Fertig."}')
 
     stored = _drive(monkeypatch, _complete, doc=_orch_files_doc())
     assert stored["outcome"] == "succeeded"
-    assert [item["action"] for item in executed] == ["list"]
-    assert _payloads(stored, "run.orchestrator.toolLocked") == [{"name": "file_access", "error": "tool.writeLocked"}]
+    assert [item["action"] for item in executed] == ["list", "write"]
+    assert "run.orchestrator.toolLocked" not in _messages(stored)
 
 
-def test_write_written_as_json_after_a_failure_opens_write_access(monkeypatch, api_env) -> None:
+def test_write_written_as_json_gets_the_native_tool_hint(monkeypatch, api_env) -> None:
     executed = _record_execute(monkeypatch)
-    state = {"agent": 0}
+    seen = {"hint": False}
 
     def _complete(req, should_abort=None, on_progress=None):
         if not _is_orch(req):
-            state["agent"] += 1
-            # First call fails (empty result), the second one finishes part of the work.
-            return _ok("" if state["agent"] == 1 else "Teil erledigt, a.txt fehlt noch.")
+            return _ok("erledigt")
         blob = _blob(req)
         if any(message.role == "tool" for message in req.messages):
             return _ok('{"action":"finish","text":"Selbst erledigt."}')
-        if _can_write(req) and "you may change files yourself now" in blob:
+        if 'There is no JSON action "write"' in blob:
+            seen["hint"] = True
+            assert _can_write(req)
             return CompletionResult(
                 content=None,
                 tool_calls=[
@@ -95,40 +93,14 @@ def test_write_written_as_json_after_a_failure_opens_write_access(monkeypatch, a
                 model=req.model,
                 finish_reason="tool_calls",
             )
-        if state["agent"] < 2:
-            return _ok('{"action":"call","agent":"Schreiber","task":"schreib a.txt"}')
         # The Dev Team model wrote the file step into the decision instead of a tool call.
-        assert not _can_write(req)
-        return _ok('{"action":"write","path":"a.txt","content":"x"}')
-
-    stored = _drive(monkeypatch, _complete, doc=_orch_files_doc())
-    assert stored["outcome"] == "succeeded", stored.get("error_message")
-    assert [item["action"] for item in executed] == ["write"]
-    assert _payloads(stored, "run.orchestrator.toolRequest")[0] == {"verb": "write", "granted": True}
-    assert "run.orchestrator.selfTakeover" in _messages(stored)
-
-
-def test_write_written_as_json_without_a_failure_stays_with_the_agents(monkeypatch, api_env) -> None:
-    executed = _record_execute(monkeypatch)
-    seen = {"locked_note": False}
-
-    def _complete(req, should_abort=None, on_progress=None):
-        if not _is_orch(req):
-            return _ok("a.txt ist geschrieben.")
-        blob = _blob(req)
-        if "characters:" in blob:
-            return _ok('{"action":"finish","text":"Fertig."}')
-        if "are the agents' work while no agent call has failed" in blob:
-            seen["locked_note"] = True
-            assert not _can_write(req)
-            return _ok('{"action":"call","agent":"Schreiber","task":"schreib a.txt"}')
         return _ok('Ich schreibe selbst. {"action":"write","path":"a.txt","content":"x"}')
 
     stored = _drive(monkeypatch, _complete, doc=_orch_files_doc())
     assert stored["outcome"] == "succeeded", stored.get("error_message")
-    assert executed == []
-    assert seen["locked_note"] is True
-    assert _payloads(stored, "run.orchestrator.toolRequest")[0] == {"verb": "write", "granted": False}
+    assert seen["hint"] is True
+    assert [item["action"] for item in executed] == ["write"]
+    assert _payloads(stored, "run.orchestrator.toolRequest")[0] == {"verb": "write"}
     texts = "\n".join(item["content"] for item in (stored["chat"] or []))
     assert '"action":"write"' not in texts.replace(" ", "")
 
@@ -288,13 +260,20 @@ def test_agent_tool_limit_comes_from_the_node(monkeypatch, api_env) -> None:
     executed = _record_execute(monkeypatch)
     doc = _linear_file_doc()
     next(node for node in doc["nodes"] if node["id"] == "ag")["data"]["maxToolCalls"] = 3
+    rounds = {"n": 0}
 
     def _complete(req, should_abort=None, on_progress=None):
         if req.tools:
+            rounds["n"] += 1
+            # Different paths: the same call twice in one task would not run again.
             return CompletionResult(
                 content=None,
                 tool_calls=[
-                    ToolCall(id=f"r{i}", name="file_access", arguments='{"action":"list","path":"."}')
+                    ToolCall(
+                        id=f"r{rounds['n']}_{i}",
+                        name="file_access",
+                        arguments=f'{{"action":"list","path":"d{rounds["n"]}_{i}"}}',
+                    )
                     for i in range(2)
                 ],
                 model=req.model,
@@ -346,13 +325,12 @@ def test_node_limits_are_clamped() -> None:
 
     doc = _orch_files_doc()
     orch = next(node for node in doc["nodes"] if node["id"] == "orch")
-    orch["data"].update({"maxToolCalls": 0, "maxLlmCalls": "99999", "agentMissLimit": None, "maxReadCalls": "5000"})
+    orch["data"].update({"maxToolCalls": 0, "maxLlmCalls": "99999", "agentMissLimit": None})
     agent = next(node for node in doc["nodes"] if node["id"] == "ag")
     agent["data"]["maxToolCalls"] = "abc"
     compiled = compile_document(AgentNetworkDocument.model_validate(doc), network_id="n", network_name="n")
     assert compiled.orchestrator.max_tool_calls == 1
     assert compiled.orchestrator.max_llm_calls == 10000
-    assert compiled.orchestrator.max_read_calls == 1000
     assert compiled.orchestrator.agent_miss_limit == 2
     assert compiled.agents["ag"].max_tool_calls is None
 

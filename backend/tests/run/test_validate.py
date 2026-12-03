@@ -395,3 +395,20 @@ def test_cloud_models_and_embeddings_need_a_credential_of_their_kind(monkeypatch
     assert knowledge_keys({"embeddingProvider": "gemini"}) == ["graph.knowledge.credential"]
     assert knowledge_keys({"embeddingProvider": "gemini", "embeddingCredentialId": "openai-1"}) == ["graph.credential.kind"]
     assert knowledge_keys({"embeddingProvider": "openai", "embeddingCredentialId": "openai-1"}) == []
+
+
+def test_a_relative_root_gets_its_own_message() -> None:
+    """Architect session 2026-11-30: travel/plans was reported as a drive root."""
+    keys = {}
+    for root in ("travel/plans", "./travel", "C:", "C:/", "", "C:/stories"):
+        raw = mini_doc()
+        raw["nodes"].append(
+            {"id": "f", "type": "tool", "position": {"x": 0, "y": 0}, "data": {"kind": "zip", "rootPath": root}}
+        )
+        raw["edges"].append({"id": "ef", "source": "f", "sourceHandle": "tool", "target": "ag", "targetHandle": "tool"})
+        errors = validate_document(AgentNetworkDocument.model_validate(raw), data_dir="C:/data")
+        keys[root] = [e.message_key for e in errors]
+    assert keys["travel/plans"] == ["graph.zip.rootRelative"]
+    assert keys["./travel"] == ["graph.zip.rootRelative"]
+    assert keys["C:"] == keys["C:/"] == keys[""] == ["graph.zip.root"]
+    assert "graph.zip.rootRelative" not in keys["C:/stories"]
