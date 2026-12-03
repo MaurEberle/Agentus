@@ -35,7 +35,10 @@
     "empty": "No tags",
     "noMatch": "No matching tags",
     "search": "Search tags",
-    "clear": "Clear all tags"
+    "clear": "Clear all tags",
+    "searchOrCreate": "Search tags or type a new one",
+    "emptyCreate": "No tags yet – type a new one",
+    "create": "Add “{{tag}}”"
   },
   "models": {
     "tabs": { "installed": "Installed", "hub": "Hugging Face" },
@@ -2818,6 +2821,7 @@
       "proposedUpdate": "suggests applying",
       "proposeBlocked_one": "cannot finish yet ({{count}} error)",
       "proposeBlocked_other": "cannot finish yet ({{count}} errors)",
+      "proposeNoTags": "cannot finish yet: the network has no tags",
       "brief": "Brief updated",
       "components": "Building blocks read",
       "describe": "Looked up {{name}}",
@@ -2866,7 +2870,8 @@
       "prompts": "Prompts",
       "chars_one": "{{count}} character",
       "chars_other": "{{count}} characters",
-      "promptHint": "The architect changes the prompt in conversation; after closing, the editor can too.",
+      "promptHint": "Change the prompt with the pencil or in the conversation; the architect sees your version in its next turn.",
+      "promptSaveFailed": "The prompt could not be saved.",
       "saveFailed": "The brief could not be saved.",
       "cards": {
         "hint": "The architect changes models and tools in the conversation.",
@@ -2936,7 +2941,12 @@
       "description": "Network description",
       "namePlaceholder": "Name of the network",
       "descriptionPlaceholder": "What the network does, in a sentence or two",
-      "saveFailed": "The name or description could not be saved."
+      "saveFailed": "The name or description could not be saved.",
+      "tags": "Tags",
+      "tagsPick": "Pick tags",
+      "tagsNone": "No tags yet. The architect sets them when the network is done.",
+      "tagRemove": "Remove tag “{{tag}}”",
+      "tagsSaveFailed": "The tags could not be saved."
     }
   },
   "markdown": {

@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { X } from 'lucide-react';
+import { Plus, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Switch } from '@/components/ui/switch';
 import { useCloudMotion } from '@/components/tags/useCloudMotion';
-import { compatibleTags, type TagMatch } from '@/lib/tags';
+import { compatibleTags, normalizeTag, type TagMatch } from '@/lib/tags';
 import { cn } from '@/lib/utils';
 
 /** Inner width that wraps the chips into a roughly square cloud, including the mode row. */
@@ -25,18 +25,22 @@ export function TagCloudPanel({
   tags,
   tagSets,
   selected,
-  mode,
+  mode = 'or',
   onToggle,
   onModeChange,
+  onCreate,
   label,
   className,
 }: {
   tags: string[];
   tagSets: readonly (readonly string[])[];
   selected: string[];
-  mode: TagMatch;
+  /** Filters match with AND or OR; without ``onModeChange`` there is no switch (picking tags for one item). */
+  mode?: TagMatch;
   onToggle: (tag: string) => void;
-  onModeChange: (mode: TagMatch) => void;
+  onModeChange?: (mode: TagMatch) => void;
+  /** Offers the searched text as a new tag when no tag is spelled like it. */
+  onCreate?: (tag: string) => void;
   label: string;
   className?: string;
 }) {
@@ -48,7 +52,18 @@ export function TagCloudPanel({
   const shown = tags.filter(
     (tag) => (!needle || tag.toLowerCase().includes(needle)) && (allowed === null || allowed.has(tag)),
   );
-  const { hostRef, capture } = useCloudMotion<HTMLDivElement>(shown.join('|'));
+  const typed = normalizeTag(query);
+  const exact = typed ? [...tags, ...selected].find((tag) => tag.toLowerCase() === typed.toLowerCase()) : undefined;
+  const creatable = Boolean(onCreate && typed && !exact);
+  const { hostRef, capture } = useCloudMotion<HTMLDivElement>(`${creatable ? `+${typed}|` : ''}${shown.join('|')}`);
+
+  function create() {
+    if (!onCreate || !creatable) return;
+    capture();
+    onCreate(typed);
+    setQuery('');
+  }
+
   return (
     <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col', className)}>
       <div className="flex items-center gap-3">
@@ -59,30 +74,46 @@ export function TagCloudPanel({
             capture();
             setQuery(event.target.value);
           }}
-          placeholder={t('tagCloud.search')}
-          aria-label={t('tagCloud.search')}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter' || !onCreate) return;
+            event.preventDefault();
+            // Enter picks the tag spelled like the text, or makes it.
+            if (exact) {
+              if (!selected.includes(exact)) {
+                capture();
+                onToggle(exact);
+              }
+              setQuery('');
+            } else {
+              create();
+            }
+          }}
+          placeholder={t(onCreate ? 'tagCloud.searchOrCreate' : 'tagCloud.search')}
+          aria-label={t(onCreate ? 'tagCloud.searchOrCreate' : 'tagCloud.search')}
           className="h-8 min-w-0 flex-1 px-2.5 text-xs"
         />
-        <div className="flex shrink-0 items-center gap-2">
-          <span className={cn('text-xs', mode === 'and' ? 'font-medium text-foreground' : 'text-muted-foreground')}>
-            {t('tagCloud.and')}
-          </span>
-          <Switch
-            checked={mode === 'or'}
-            onCheckedChange={(value) => {
-              capture();
-              onModeChange(value ? 'or' : 'and');
-            }}
-            aria-label={t('tagCloud.mode')}
-            className="h-6 w-11 border-border bg-background p-0.5 data-[state=checked]:bg-background data-[state=unchecked]:bg-background [&>span]:bg-primary [&>span]:data-[state=checked]:translate-x-5"
-          />
-          <span className={cn('text-xs', mode === 'or' ? 'font-medium text-foreground' : 'text-muted-foreground')}>
-            {t('tagCloud.or')}
-          </span>
-        </div>
+        {onModeChange ? (
+          <div className="flex shrink-0 items-center gap-2">
+            <span className={cn('text-xs', mode === 'and' ? 'font-medium text-foreground' : 'text-muted-foreground')}>
+              {t('tagCloud.and')}
+            </span>
+            <Switch
+              checked={mode === 'or'}
+              onCheckedChange={(value) => {
+                capture();
+                onModeChange(value ? 'or' : 'and');
+              }}
+              aria-label={t('tagCloud.mode')}
+              className="h-6 w-11 border-border bg-background p-0.5 data-[state=checked]:bg-background data-[state=unchecked]:bg-background [&>span]:bg-primary [&>span]:data-[state=checked]:translate-x-5"
+            />
+            <span className={cn('text-xs', mode === 'or' ? 'font-medium text-foreground' : 'text-muted-foreground')}>
+              {t('tagCloud.or')}
+            </span>
+          </div>
+        ) : null}
       </div>
-      {tags.length === 0 ? (
-        <p className="mt-2 text-sm text-muted-foreground">{t('tagCloud.empty')}</p>
+      {tags.length === 0 && !creatable ? (
+        <p className="mt-2 text-sm text-muted-foreground">{t(onCreate ? 'tagCloud.emptyCreate' : 'tagCloud.empty')}</p>
       ) : (
         // Stays mounted while the search finds nothing, so chips can fly out and back in.
         <div
@@ -91,7 +122,19 @@ export function TagCloudPanel({
           role="group"
           aria-label={label}
         >
-          {shown.length === 0 ? <p className="w-full text-sm text-muted-foreground">{t('tagCloud.noMatch')}</p> : null}
+          {creatable ? (
+            <button
+              key={`+${typed}`}
+              type="button"
+              data-tag={`+${typed}`}
+              onClick={create}
+              className="inline-flex items-center gap-1 rounded-full border border-dashed border-primary/60 px-2.5 py-0.5 text-xs font-medium text-primary hover:bg-primary/10"
+            >
+              <Plus className="size-3" aria-hidden />
+              {t('tagCloud.create', { tag: typed })}
+            </button>
+          ) : null}
+          {shown.length === 0 && !creatable ? <p className="w-full text-sm text-muted-foreground">{t('tagCloud.noMatch')}</p> : null}
           {shown.map((tag) => {
             const on = selected.includes(tag);
             return (
@@ -129,28 +172,37 @@ export function TagCloud({
   onToggle,
   onClear,
   onModeChange,
+  onCreate,
   label,
+  disabled,
+  align = 'start',
 }: {
   tags: string[];
   tagSets: readonly (readonly string[])[];
   selected: string[];
-  mode: TagMatch;
+  mode?: TagMatch;
   onToggle: (tag: string) => void;
-  onClear: () => void;
-  onModeChange: (mode: TagMatch) => void;
+  /** Without it there is no button that drops the whole selection. */
+  onClear?: () => void;
+  onModeChange?: (mode: TagMatch) => void;
+  onCreate?: (tag: string) => void;
   label: string;
+  disabled?: boolean;
+  /** Where the cloud opens: under the button's start, or its end for a button at the right edge. */
+  align?: 'start' | 'end';
 }) {
   const { t } = useTranslation();
+  const clearable = Boolean(onClear) && selected.length > 0;
   return (
     <Popover>
       <div className="inline-flex">
         <PopoverTrigger asChild>
-          <Button type="button" size="sm" variant="outline" className={selected.length ? 'rounded-r-none' : undefined}>
+          <Button type="button" size="sm" variant="outline" disabled={disabled} className={clearable ? 'rounded-r-none' : undefined}>
             {label}
             {selected.length ? ` (${selected.length})` : ''}
           </Button>
         </PopoverTrigger>
-        {selected.length > 0 ? (
+        {clearable ? (
           <Button
             type="button"
             size="sm"
@@ -164,7 +216,7 @@ export function TagCloud({
         ) : null}
       </div>
       <PopoverContent
-        align="start"
+        align={align}
         style={tags.length ? { width: `min(50vw, ${squareCloudWidth(tags) + 24}px)` } : undefined}
         className="flex max-h-[50vh] max-w-[50vw] flex-col overflow-hidden p-3"
       >
@@ -175,6 +227,7 @@ export function TagCloud({
           mode={mode}
           onToggle={onToggle}
           onModeChange={onModeChange}
+          onCreate={onCreate}
           label={label}
         />
       </PopoverContent>

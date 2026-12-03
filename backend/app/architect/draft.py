@@ -98,6 +98,23 @@ def _slug(text: str) -> str:
 # --- normalizing what the model wrote -------------------------------------------------------
 
 
+MAX_TAGS = 20
+MAX_TAG_LENGTH = 48  # as in the app's tag input
+
+
+def clean_tags(raw: object) -> list[str]:
+    """Trimmed tags with single spaces, each once (ignoring case), at most 20."""
+    out: list[str] = []
+    seen: set[str] = set()
+    for item in raw if isinstance(raw, list) else []:
+        tag = " ".join(str(item or "").split())[:MAX_TAG_LENGTH]
+        if not tag or tag.lower() in seen:
+            continue
+        seen.add(tag.lower())
+        out.append(tag)
+    return out[:MAX_TAGS]
+
+
 def normalize(raw: object) -> tuple[dict[str, Any], list[Problem]]:
     """A clean draft from the model's input; shape problems are reported, not fatal."""
     problems: list[Problem] = []
@@ -109,8 +126,7 @@ def normalize(raw: object) -> tuple[dict[str, Any], list[Problem]]:
             problems.append(Problem(f"Unknown draft key '{key}'; allowed: {', '.join(DRAFT_KEYS)}."))
     draft["name"] = str(raw.get("name") or "").strip()[:120]
     draft["description"] = str(raw.get("description") or "").strip()[:2000]
-    tags = raw.get("tags") if isinstance(raw.get("tags"), list) else []
-    draft["tags"] = [str(tag).strip()[:40] for tag in tags if str(tag).strip()][:20]
+    draft["tags"] = clean_tags(raw.get("tags"))
     seen: set[str] = set()
     for item in raw.get("nodes") or []:
         if not isinstance(item, dict):
@@ -158,7 +174,7 @@ def patch(draft: dict[str, Any], change: dict[str, Any]) -> tuple[dict[str, Any]
     current = copy.deepcopy(draft) if draft else empty_draft()
     for key in ("name", "description", "tags"):
         if key in change:
-            current[key] = change[key]
+            current[key] = clean_tags(change[key]) if key == "tags" else change[key]
     nodes = {item["ref"]: item for item in current.get("nodes") or []}
     order = [item["ref"] for item in current.get("nodes") or []]
     removed = {str(ref).strip() for ref in change.get("removeNodes") or []}

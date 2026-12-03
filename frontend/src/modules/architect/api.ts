@@ -234,7 +234,13 @@ export async function abortSession(id: string) {
 
 export async function patchSession(
   id: string,
-  body: { title?: string; brief?: Brief; network?: { name?: string; description?: string } },
+  body: {
+    title?: string;
+    brief?: Brief;
+    network?: { name?: string; description?: string; tags?: string[] };
+    /** System prompts by draft node ref. */
+    prompts?: Record<string, string>;
+  },
 ) {
   const detail = await apiFetch<SessionDetail>(`/architect/sessions/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
   queryClient.setQueryData(architectKeys.session(id), detail);

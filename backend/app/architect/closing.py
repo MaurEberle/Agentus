@@ -148,6 +148,22 @@ def _propose(kind: str):
                 {"count": len(compiled.errors)},
                 ok=False,
             )
+        if not (ctx.session.draft or {}).get("tags"):
+            from app.architect.catalog_view import tags_in_use
+
+            in_use = [tag for tag, _count in tags_in_use()[:30]]
+            return ToolResult(
+                _json(
+                    {
+                        "error": "The network has no tags yet. Give it 2 to 5 with draft_patch {\"tags\": [...]}, "
+                        "taken from the tags in use where they fit, then propose again.",
+                        "tagsInUse": in_use,
+                    }
+                ),
+                "architect.tool.proposeNoTags",
+                {},
+                ok=False,
+            )
         source = ctx.session.source or {}
         if kind == "update" and not (source.get("purpose") == "change" and source.get("networkId")):
             return ToolResult(

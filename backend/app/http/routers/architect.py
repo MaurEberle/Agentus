@@ -58,6 +58,7 @@ class SendBody(ApiModel):
 class NetworkHeadBody(ApiModel):
     name: str | None = None
     description: str | None = None
+    tags: list[str] | None = None
 
 
 class PatchBody(ApiModel):
@@ -65,6 +66,8 @@ class PatchBody(ApiModel):
     brief: dict[str, Any] | None = None
     # Name and description of the network the draft becomes, set above the brief.
     network: NetworkHeadBody | None = None
+    # System prompts the user edits in the brief: draft node ref -> text.
+    prompts: dict[str, str] | None = None
 
 
 class LoadBody(ApiModel):
@@ -211,11 +214,38 @@ def patch_session(session_id: str, body: PatchBody) -> dict[str, Any]:
             draft["name"] = body.network.name.strip()[:120]
         if body.network.description is not None:
             draft["description"] = body.network.description.strip()[:2000]
+        if body.network.tags is not None:
+            from app.architect.draft import clean_tags
+
+            draft["tags"] = clean_tags(body.network.tags)
         # Before the first node a draft only carries the head; an empty head is no draft at all.
-        empty = not draft.get("nodes") and not draft.get("name") and not draft.get("description")
+        empty = not draft.get("nodes") and not draft.get("name") and not draft.get("description") and not draft.get("tags")
         row.draft = None if empty else draft
+    if body.prompts:
+        row.draft = _with_prompts(row.draft, body.prompts)
     store.save_session(row)
     return _detail(row)
+
+
+_PROMPTED = {"agent", "orchestrator"}
+
+
+def _with_prompts(draft: dict[str, Any] | None, prompts: dict[str, str]) -> dict[str, Any]:
+    """The draft with new system prompts; the next turn shows the architect the changed draft."""
+    from app.architect.draft import patch
+
+    nodes = {node["ref"]: node for node in (draft or {}).get("nodes") or []}
+    upserts = []
+    for ref, text in prompts.items():
+        node = nodes.get(ref)
+        if node is None or node.get("type") not in _PROMPTED:
+            raise AppError("architect.prompt.unknown", status_code=404, message=ref)
+        value = str(text or "").strip()
+        if not value:
+            raise AppError("architect.prompt.empty", status_code=400, message=ref)
+        upserts.append({"ref": ref, "data": {"systemPrompt": value}})
+    changed, _ = patch(draft or {}, {"upsertNodes": upserts})
+    return changed
 
 
 @router.delete("/architect/sessions/{session_id}", status_code=204)

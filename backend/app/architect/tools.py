@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from app.architect import catalog_view
-from app.architect.draft import Lookup, compile_draft, normalize, patch, report
+from app.architect.draft import Lookup, clean_tags, compile_draft, normalize, patch, report
 from app.architect.credential_setup import setup_credentials
 from app.architect.llm_setup import setup_llm_nodes
 from app.db.architect import ArchitectSessionRow
@@ -297,11 +297,13 @@ def _draft_set(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
     raw = args.get("draft") if isinstance(args.get("draft"), dict) else args
     previous = ctx.session.draft or {}
     if isinstance(raw, dict):
-        # A name or description set before (the user edits them above the brief) stays unless replaced.
+        # A name, description or tags set before (the user edits them above the brief) stay unless replaced.
         raw = dict(raw)
         for key in ("name", "description"):
             if not str(raw.get(key) or "").strip() and str(previous.get(key) or "").strip():
                 raw[key] = previous[key]
+        if not clean_tags(raw.get("tags")) and previous.get("tags"):
+            raw["tags"] = previous["tags"]
     result = apply_draft(ctx, raw)
     return ToolResult(_json(result), *_draft_summary(result))
 

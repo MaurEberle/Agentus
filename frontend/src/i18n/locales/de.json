@@ -35,7 +35,10 @@
     "empty": "Keine Tags",
     "noMatch": "Keine passenden Tags",
     "search": "Tags suchen",
-    "clear": "Alle Tags abwählen"
+    "clear": "Alle Tags abwählen",
+    "searchOrCreate": "Tags suchen oder neuen eingeben",
+    "emptyCreate": "Noch keine Tags – tippe einen neuen ein",
+    "create": "„{{tag}}“ hinzufügen"
   },
   "models": {
     "tabs": { "installed": "Installiert", "hub": "Hugging Face" },
@@ -2818,6 +2821,7 @@
       "proposedUpdate": "schlägt das Übernehmen vor",
       "proposeBlocked_one": "Abschluss noch nicht möglich ({{count}} Fehler)",
       "proposeBlocked_other": "Abschluss noch nicht möglich ({{count}} Fehler)",
+      "proposeNoTags": "Abschluss noch nicht möglich: das Netz hat keine Tags",
       "brief": "Steckbrief aktualisiert",
       "components": "Bausteine gelesen",
       "describe": "{{name}} nachgeschlagen",
@@ -2866,7 +2870,8 @@
       "prompts": "Prompts",
       "chars_one": "{{count}} Zeichen",
       "chars_other": "{{count}} Zeichen",
-      "promptHint": "Den Prompt ändert der Architekt im Gespräch; nach dem Abschließen auch der Editor.",
+      "promptHint": "Ändere den Prompt mit dem Stift oder im Gespräch; der Architekt sieht deine Fassung in seinem nächsten Zug.",
+      "promptSaveFailed": "Der Prompt konnte nicht gespeichert werden.",
       "saveFailed": "Der Steckbrief konnte nicht gespeichert werden.",
       "cards": {
         "hint": "Modelle und Werkzeuge ändert der Architekt im Gespräch.",
@@ -2936,7 +2941,12 @@
       "description": "Beschreibung des Netzes",
       "namePlaceholder": "Name des Netzes",
       "descriptionPlaceholder": "Was das Netz tut, in ein, zwei Sätzen",
-      "saveFailed": "Name oder Beschreibung konnten nicht gespeichert werden."
+      "saveFailed": "Name oder Beschreibung konnten nicht gespeichert werden.",
+      "tags": "Tags",
+      "tagsPick": "Tags wählen",
+      "tagsNone": "Noch keine Tags. Der Architekt vergibt sie, wenn das Netz fertig ist.",
+      "tagRemove": "Tag „{{tag}}“ entfernen",
+      "tagsSaveFailed": "Die Tags konnten nicht gespeichert werden."
     }
   },
   "markdown": {

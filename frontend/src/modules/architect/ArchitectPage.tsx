@@ -170,9 +170,14 @@ export function ArchitectPage() {
     await patchSession(id, { brief: { ...brief, ...values } });
   }
 
-  /** Name and description of the network to be; before the first node they make a draft of their own. */
-  async function saveNetwork(head: { name?: string; description?: string }) {
+  /** Name, description and tags of the network to be; before the first node they make a draft of their own. */
+  async function saveNetwork(head: { name?: string; description?: string; tags?: string[] }) {
     await patchSession(await ensureSession(), { network: head });
+  }
+
+  /** A prompt edited in the brief; the architect sees it in the draft of its next turn. */
+  async function savePrompt(ref: string, text: string) {
+    await patchSession(await ensureSession(), { prompts: { [ref]: text } });
   }
 
   async function stop() {
@@ -372,6 +377,7 @@ export function ArchitectPage() {
                 editable={!sending && workBusy === null}
                 onSave={saveBrief}
                 onSaveNetwork={saveNetwork}
+                onSavePrompt={savePrompt}
               />
             </div>
             <ShareHeightGrip

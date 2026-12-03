@@ -35,7 +35,10 @@
     "empty": "Sin etiquetas",
     "noMatch": "Ninguna etiqueta coincide",
     "search": "Buscar etiquetas",
-    "clear": "Quitar todas las etiquetas"
+    "clear": "Quitar todas las etiquetas",
+    "searchOrCreate": "Buscar etiquetas o escribir una nueva",
+    "emptyCreate": "Aún no hay etiquetas: escribe una nueva",
+    "create": "Añadir «{{tag}}»"
   },
   "models": {
     "tabs": { "installed": "Instalados", "hub": "Hugging Face" },
@@ -2818,6 +2821,7 @@
       "proposedUpdate": "propone aplicar",
       "proposeBlocked_one": "aún no se puede terminar ({{count}} error)",
       "proposeBlocked_other": "aún no se puede terminar ({{count}} errores)",
+      "proposeNoTags": "aún no se puede terminar: la red no tiene etiquetas",
       "brief": "Ficha actualizada",
       "components": "Componentes leídos",
       "describe": "{{name}} consultado",
@@ -2866,7 +2870,8 @@
       "prompts": "Prompts",
       "chars_one": "{{count}} carácter",
       "chars_other": "{{count}} caracteres",
-      "promptHint": "El arquitecto cambia el prompt en la conversación; tras cerrar, también el editor.",
+      "promptHint": "Cambia el prompt con el lápiz o en la conversación; el arquitecto ve tu versión en su siguiente turno.",
+      "promptSaveFailed": "No se pudo guardar el prompt.",
       "saveFailed": "No se pudo guardar la ficha.",
       "cards": {
         "hint": "Los modelos y las herramientas los cambia el arquitecto en la conversación.",
@@ -2936,7 +2941,12 @@
       "description": "Descripción de la red",
       "namePlaceholder": "Nombre de la red",
       "descriptionPlaceholder": "Qué hace la red, en una o dos frases",
-      "saveFailed": "No se pudo guardar el nombre o la descripción."
+      "saveFailed": "No se pudo guardar el nombre o la descripción.",
+      "tags": "Etiquetas",
+      "tagsPick": "Elegir etiquetas",
+      "tagsNone": "Aún no hay etiquetas. El arquitecto las pone cuando la red está lista.",
+      "tagRemove": "Quitar la etiqueta «{{tag}}»",
+      "tagsSaveFailed": "No se pudieron guardar las etiquetas."
     }
   },
   "markdown": {

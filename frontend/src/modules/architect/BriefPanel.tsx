@@ -1,12 +1,16 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronRight, ChevronsDownUp, ChevronsUpDown, Pencil } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ChevronRight, ChevronsDownUp, ChevronsUpDown, Pencil, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { MarkdownView } from '@/components/MarkdownView';
+import { TagCloud } from '@/components/tags/TagCloud';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { ApiError } from '@/api/client';
+import { useNetworkOptions } from '@/api/session';
 import { notify } from '@/lib/notifications';
+import { mergeTags } from '@/lib/tags';
 import { cn } from '@/lib/utils';
 import type { Brief, BriefField, Draft } from '@/modules/architect/api';
 import { modelCards, toolCards, type BriefCard } from '@/modules/architect/briefCards';
@@ -229,6 +233,102 @@ function EntryBody({
   );
 }
 
+/** An agent's or the orchestrator's prompt: read as Markdown, edited like the goal. */
+function PromptBody({
+  name,
+  text,
+  editable,
+  onSave,
+}: {
+  name: string;
+  text: string;
+  editable: boolean;
+  onSave: (text: string) => Promise<void>;
+}) {
+  const { t } = useTranslation();
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState('');
+  const [saving, setSaving] = useState(false);
+  const label = t('architect.brief.edit', { field: name });
+
+  async function save() {
+    const next = value.trim();
+    if (!next) return;
+    if (next === text) {
+      setEditing(false);
+      return;
+    }
+    setSaving(true);
+    try {
+      await onSave(next);
+      setEditing(false);
+    } catch (caught) {
+      failed(caught, 'architect.brief.promptSaveFailed');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (editing) {
+    return (
+      <div className="grid gap-2">
+        <Textarea
+          autoFocus
+          value={value}
+          rows={Math.min(16, Math.max(4, value.split('\n').length + 1))}
+          className="min-h-0 font-mono text-xs leading-5"
+          aria-label={label}
+          onChange={(event) => setValue(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+              event.preventDefault();
+              void save();
+            } else if (event.key === 'Escape') {
+              event.preventDefault();
+              event.stopPropagation();
+              setEditing(false);
+            }
+          }}
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="min-w-0 flex-1 text-xs text-muted-foreground">{t('architect.brief.editHint')}</span>
+          <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(false)}>
+            {t('architect.brief.cancel')}
+          </Button>
+          <Button type="button" size="sm" loading={saving} disabled={!editable || !value.trim()} onClick={() => void save()}>
+            {t('architect.brief.save')}
+          </Button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="grid gap-1">
+      <div className="relative pe-8">
+        <div className="max-h-80 overflow-y-auto rounded-md border bg-muted/30 px-3 py-2">
+          <MarkdownView text={text} bare small />
+        </div>
+        <Button
+          type="button"
+          size="icon"
+          variant="ghost"
+          className="absolute end-0 top-0 size-7"
+          disabled={!editable}
+          aria-label={label}
+          title={label}
+          onClick={() => {
+            setValue(text);
+            setEditing(true);
+          }}
+        >
+          <Pencil className="size-3.5" aria-hidden />
+        </Button>
+      </div>
+      <p className="text-xs text-muted-foreground">{t('architect.brief.promptHint')}</p>
+    </div>
+  );
+}
+
 /** Small cards: icon, name, what is set; the tooltip adds who uses it. */
 function CardList({ cards, label }: { cards: BriefCard[]; label: string }) {
   return (
@@ -266,17 +366,122 @@ function CardsBody({ cards, note, label }: { cards: BriefCard[]; note: string; l
   );
 }
 
-/** Name and description of the network the draft becomes; the closing dialog saves them. */
+type NetworkHeadChange = { name?: string; description?: string; tags?: string[] };
+
+/**
+ * The network's tags: chips, and the app's tag cloud to pick from the tags of all networks or
+ * add one. The architect sets them when the network is done; the user can change them any time.
+ */
+function NetworkTags({
+  tags,
+  editable,
+  onSave,
+}: {
+  tags: string[];
+  editable: boolean;
+  onSave: (head: NetworkHeadChange) => Promise<void>;
+}) {
+  const { t } = useTranslation();
+  const networks = useNetworkOptions();
+  const [current, setCurrent] = useState(tags);
+  const saved = useRef(tags);
+  saved.current = tags;
+  // One save at a time: quick clicks in the cloud would otherwise race and an older list could win.
+  const saving = useRef(false);
+  const wanted = useRef<string[] | null>(null);
+  const key = tags.join('\n');
+  // The architect may set them; take that over, but not while the user's own change is on its way.
+  useEffect(() => {
+    if (!saving.current) setCurrent(tags);
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const items = networks.data?.items;
+  const tagSets = useMemo(() => (items ?? []).map((item) => item.tags ?? []), [items]);
+  const cloud = useMemo(
+    () => [...new Set([...tagSets.flat(), ...current])].sort((a, b) => a.localeCompare(b)),
+    [tagSets, current],
+  );
+
+  function change(next: string[]) {
+    setCurrent(next);
+    wanted.current = next;
+    if (!saving.current) void flush();
+  }
+
+  async function flush() {
+    saving.current = true;
+    try {
+      while (wanted.current) {
+        const next = wanted.current;
+        wanted.current = null;
+        await onSave({ tags: next });
+      }
+      setCurrent(saved.current);
+    } catch (caught) {
+      wanted.current = null;
+      setCurrent(saved.current);
+      failed(caught, 'architect.network.tagsSaveFailed');
+    } finally {
+      saving.current = false;
+    }
+  }
+
+  return (
+    <div className="grid gap-1.5 pt-0.5">
+      <div className="flex items-center gap-2">
+        <h3 className={SECTION_TITLE}>{t('architect.network.tags')}</h3>
+        <div className="ms-auto">
+          <TagCloud
+            tags={cloud}
+            tagSets={tagSets}
+            selected={current}
+            onToggle={(tag) => void change(current.includes(tag) ? current.filter((item) => item !== tag) : [...current, tag])}
+            onCreate={(tag) => void change(mergeTags(current, [tag]))}
+            label={t('architect.network.tagsPick')}
+            disabled={!editable}
+            align="end"
+          />
+        </div>
+      </div>
+      {current.length ? (
+        <ul className="flex flex-wrap gap-1" aria-label={t('architect.network.tags')}>
+          {current.map((tag) => (
+            <li key={tag}>
+              <Badge variant="secondary" className="h-6 max-w-full gap-0.5 rounded-full pr-0.5">
+                <span className="max-w-[12rem] truncate">{tag}</span>
+                <button
+                  type="button"
+                  disabled={!editable}
+                  className="rounded-full p-0.5 hover:bg-background/70 hover:text-destructive disabled:pointer-events-none disabled:opacity-50"
+                  aria-label={t('architect.network.tagRemove', { tag })}
+                  title={t('architect.network.tagRemove', { tag })}
+                  onClick={() => void change(current.filter((item) => item !== tag))}
+                >
+                  <X className="size-3" aria-hidden />
+                </button>
+              </Badge>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-xs text-muted-foreground">{t('architect.network.tagsNone')}</p>
+      )}
+    </div>
+  );
+}
+
+/** Name, description and tags of the network the draft becomes; the closing dialog saves them. */
 function NetworkHead({
   name,
   description,
+  tags,
   editable,
   onSave,
 }: {
   name: string;
   description: string;
+  tags: string[];
   editable: boolean;
-  onSave: (head: { name?: string; description?: string }) => Promise<void>;
+  onSave: (head: NetworkHeadChange) => Promise<void>;
 }) {
   const { t } = useTranslation();
   const [nameText, setNameText] = useState(name);
@@ -353,6 +558,7 @@ function NetworkHead({
           }
         }}
       />
+      <NetworkTags tags={tags} editable={editable} onSave={onSave} />
     </section>
   );
 }
@@ -360,7 +566,7 @@ function NetworkHead({
 /**
  * E-9: the network's name and description, then the brief the architect fills in conversation,
  * one accordion entry per topic; everything can be edited directly. Below it the prompts the
- * draft gives its agents, read as Markdown.
+ * draft gives its agents, read as Markdown and edited like the goal.
  */
 export function BriefPanel({
   brief,
@@ -370,6 +576,7 @@ export function BriefPanel({
   editable,
   onSave,
   onSaveNetwork,
+  onSavePrompt,
 }: {
   brief: Brief;
   draft: Draft | null;
@@ -380,7 +587,9 @@ export function BriefPanel({
   editable: boolean;
   /** Saves brief fields; an empty chat gets its session first. */
   onSave: (values: Partial<Record<BriefField, string>>) => Promise<void>;
-  onSaveNetwork: (head: { name?: string; description?: string }) => Promise<void>;
+  onSaveNetwork: (head: NetworkHeadChange) => Promise<void>;
+  /** Saves the system prompt of the draft node ``ref``. */
+  onSavePrompt: (ref: string, text: string) => Promise<void>;
 }) {
   const { t } = useTranslation();
   const openIds = useArchitectUi((state) => state.briefOpen);
@@ -403,7 +612,13 @@ export function BriefPanel({
   return (
     <section className="flex min-h-0 flex-1 flex-col" aria-label={t('architect.brief.title')}>
       <div className="min-h-0 overflow-y-auto">
-        <NetworkHead name={draft?.name ?? ''} description={draft?.description ?? ''} editable={editable} onSave={onSaveNetwork} />
+        <NetworkHead
+          name={draft?.name ?? ''}
+          description={draft?.description ?? ''}
+          tags={draft?.tags ?? []}
+          editable={editable}
+          onSave={onSaveNetwork}
+        />
         <div className="flex items-center gap-2 border-t px-3 pb-1 pt-2">
           <h2 className={SECTION_TITLE}>{t('architect.brief.title')}</h2>
           <span className="text-[11px] text-muted-foreground">{t('architect.brief.filled', { count: filled, total: ENTRIES.length })}</span>
@@ -466,12 +681,7 @@ export function BriefPanel({
                     open={openIds.includes(id)}
                     onToggle={() => toggle(id)}
                   >
-                    <div className="grid gap-1">
-                      <div className="max-h-80 overflow-y-auto rounded-md border bg-muted/30 px-3 py-2">
-                        <MarkdownView text={text} bare small />
-                      </div>
-                      <p className="text-xs text-muted-foreground">{t('architect.brief.promptHint')}</p>
-                    </div>
+                    <PromptBody name={name} text={text} editable={editable} onSave={(next) => onSavePrompt(String(node.ref), next)} />
                   </Entry>
                 );
               })}

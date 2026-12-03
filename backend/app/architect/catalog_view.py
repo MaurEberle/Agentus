@@ -138,6 +138,39 @@ SEARCH_SERVICES = (
 )
 
 
+_TAGS_SHOWN = 60
+
+
+def tags_in_use() -> list[tuple[str, int]]:
+    """The tags of the user's networks with how many carry each, most used first."""
+    try:
+        from app.db.networks import list_networks
+
+        rows = list_networks()
+    except Exception:
+        log.debug("networks unavailable", exc_info=True)
+        return []
+    counts: dict[str, int] = {}
+    spelled: dict[str, str] = {}
+    for row in rows:
+        for tag in {str(item).strip() for item in row.tags or [] if str(item).strip()}:
+            key = tag.lower()
+            spelled.setdefault(key, tag)
+            counts[key] = counts.get(key, 0) + 1
+    ranked = sorted(counts, key=lambda key: (-counts[key], spelled[key].lower()))
+    return [(spelled[key], counts[key]) for key in ranked]
+
+
+def tag_overview_lines(tags: list[tuple[str, int]] | None = None) -> list[str]:
+    """The tags in use for the system prompt, so a new network gets the same words."""
+    tags = tags_in_use() if tags is None else tags
+    if not tags:
+        return ["- None yet: choose short tags of your own in the user's language."]
+    shown = ", ".join(f"{tag} ({count})" for tag, count in tags[:_TAGS_SHOWN])
+    more = f" and {len(tags) - _TAGS_SHOWN} more" if len(tags) > _TAGS_SHOWN else ""
+    return [f"- {shown}{more}"]
+
+
 def credentials() -> list[dict[str, str]]:
     """Credentials set up in the app: id, name and kind, never a secret."""
     try:

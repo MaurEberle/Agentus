@@ -19,6 +19,7 @@ from app.settings.service import patch_settings
 DRAFT = {
     "name": "Kette",
     "description": "Schreibt einen Text zum Thema aus dem Chat.",
+    "tags": ["Text", "Kette"],
     "nodes": [
         {"ref": "chat", "type": "chat_input", "data": {"placeholder": "Worum geht es?"}},
         {"ref": "writer", "type": "agent", "data": {"displayName": "Schreiber", "systemPrompt": "Schreibe."}},
