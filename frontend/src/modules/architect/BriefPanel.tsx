@@ -66,6 +66,7 @@ function Entry({
   labelClassName,
   preview,
   meta,
+  action,
   open,
   onToggle,
   children,
@@ -75,6 +76,8 @@ function Entry({
   labelClassName?: string;
   preview: ReactNode;
   meta?: ReactNode;
+  /** A button beside the header (a button cannot sit inside the header's own). */
+  action?: ReactNode;
   open: boolean;
   onToggle: () => void;
   children: ReactNode;
@@ -83,20 +86,24 @@ function Entry({
   const panelId = `brief-${id}-panel`;
   return (
     <li className="border-b last:border-b-0">
-      <h3>
+      <h3 className="flex min-w-0 items-center hover:bg-muted/50">
         <button
           id={headerId}
           type="button"
           aria-expanded={open}
           aria-controls={panelId}
           onClick={onToggle}
-          className="flex w-full min-w-0 items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          className={cn(
+            'flex min-w-0 flex-1 items-center gap-2 py-1.5 ps-3 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+            action ? 'pe-1' : 'pe-3',
+          )}
         >
           <ChevronRight className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')} aria-hidden />
           <span className={cn('shrink-0 truncate text-muted-foreground', labelClassName ?? 'w-24')}>{label}</span>
           <span className={cn('min-w-0 flex-1 truncate', open && 'invisible')}>{preview}</span>
           {meta ? <span className="shrink-0 text-xs text-muted-foreground">{meta}</span> : null}
         </button>
+        {action ? <div className="flex shrink-0 items-center pe-2">{action}</div> : null}
       </h3>
       {open ? (
         <div id={panelId} role="region" aria-labelledby={headerId} className="pb-3 pe-3 ps-[2.125rem]">
@@ -234,34 +241,102 @@ function EntryBody({
 }
 
 /** An agent's or the orchestrator's prompt: read as Markdown, edited like the goal. */
-function PromptBody({
+function PromptEntry({
+  id,
   name,
+  kind,
   text,
+  open,
   editable,
+  onToggle,
   onSave,
 }: {
+  id: string;
   name: string;
+  kind: string;
   text: string;
+  open: boolean;
   editable: boolean;
+  onToggle: () => void;
   onSave: (text: string) => Promise<void>;
 }) {
   const { t } = useTranslation();
   const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState('');
-  const [saving, setSaving] = useState(false);
   const label = t('architect.brief.edit', { field: name });
+  return (
+    <Entry
+      id={id}
+      label={name}
+      labelClassName="max-w-[45%] font-medium text-foreground"
+      preview={<span className="text-muted-foreground">{kind}</span>}
+      meta={t('architect.brief.chars', { count: text.length })}
+      action={
+        <Button
+          type="button"
+          size="icon"
+          variant="ghost"
+          className={cn('size-7', editing && 'invisible')}
+          disabled={!editable}
+          aria-label={label}
+          title={label}
+          onClick={() => {
+            // The pencil also opens a closed entry.
+            if (!open) onToggle();
+            setEditing(true);
+          }}
+        >
+          <Pencil className="size-3.5" aria-hidden />
+        </Button>
+      }
+      open={open}
+      onToggle={() => {
+        if (open) setEditing(false);
+        onToggle();
+      }}
+    >
+      {editing ? (
+        <PromptEditor label={label} text={text} editable={editable} onSave={onSave} onClose={() => setEditing(false)} />
+      ) : (
+        <div className="grid gap-1">
+          <div className="max-h-80 overflow-y-auto rounded-md border bg-muted/30 px-3 py-2">
+            <MarkdownView text={text} bare small />
+          </div>
+          <p className="text-xs text-muted-foreground">{t('architect.brief.promptHint')}</p>
+        </div>
+      )}
+    </Entry>
+  );
+}
+
+/** The prompt as plain text; it starts from the prompt as it is when the editor opens. */
+function PromptEditor({
+  label,
+  text,
+  editable,
+  onSave,
+  onClose,
+}: {
+  label: string;
+  text: string;
+  editable: boolean;
+  onSave: (text: string) => Promise<void>;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const [value, setValue] = useState(text);
+  const [saving, setSaving] = useState(false);
 
   async function save() {
     const next = value.trim();
     if (!next) return;
     if (next === text) {
-      setEditing(false);
+      onClose();
       return;
     }
     setSaving(true);
     try {
       await onSave(next);
-      setEditing(false);
+      onClose();
     } catch (caught) {
       failed(caught, 'architect.brief.promptSaveFailed');
     } finally {
@@ -269,62 +344,35 @@ function PromptBody({
     }
   }
 
-  if (editing) {
-    return (
-      <div className="grid gap-2">
-        <Textarea
-          autoFocus
-          value={value}
-          rows={Math.min(16, Math.max(4, value.split('\n').length + 1))}
-          className="min-h-0 font-mono text-xs leading-5"
-          aria-label={label}
-          onChange={(event) => setValue(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
-              event.preventDefault();
-              void save();
-            } else if (event.key === 'Escape') {
-              event.preventDefault();
-              event.stopPropagation();
-              setEditing(false);
-            }
-          }}
-        />
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="min-w-0 flex-1 text-xs text-muted-foreground">{t('architect.brief.editHint')}</span>
-          <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(false)}>
-            {t('architect.brief.cancel')}
-          </Button>
-          <Button type="button" size="sm" loading={saving} disabled={!editable || !value.trim()} onClick={() => void save()}>
-            {t('architect.brief.save')}
-          </Button>
-        </div>
-      </div>
-    );
-  }
   return (
-    <div className="grid gap-1">
-      <div className="relative pe-8">
-        <div className="max-h-80 overflow-y-auto rounded-md border bg-muted/30 px-3 py-2">
-          <MarkdownView text={text} bare small />
-        </div>
-        <Button
-          type="button"
-          size="icon"
-          variant="ghost"
-          className="absolute end-0 top-0 size-7"
-          disabled={!editable}
-          aria-label={label}
-          title={label}
-          onClick={() => {
-            setValue(text);
-            setEditing(true);
-          }}
-        >
-          <Pencil className="size-3.5" aria-hidden />
+    <div className="grid gap-2">
+      <Textarea
+        autoFocus
+        value={value}
+        rows={Math.min(16, Math.max(4, value.split('\n').length + 1))}
+        className="min-h-0 font-mono text-xs leading-5"
+        aria-label={label}
+        onChange={(event) => setValue(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+            event.preventDefault();
+            void save();
+          } else if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            onClose();
+          }
+        }}
+      />
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="min-w-0 flex-1 text-xs text-muted-foreground">{t('architect.brief.editHint')}</span>
+        <Button type="button" size="sm" variant="ghost" onClick={onClose}>
+          {t('architect.brief.cancel')}
+        </Button>
+        <Button type="button" size="sm" loading={saving} disabled={!editable || !value.trim()} onClick={() => void save()}>
+          {t('architect.brief.save')}
         </Button>
       </div>
-      <p className="text-xs text-muted-foreground">{t('architect.brief.promptHint')}</p>
     </div>
   );
 }
@@ -671,18 +719,17 @@ export function BriefPanel({
                 const id = `prompt:${node.ref}`;
                 const name = String(node.data.displayName || node.ref);
                 return (
-                  <Entry
+                  <PromptEntry
                     key={id}
                     id={id.replace(/[^\w-]/g, '-')}
-                    label={name}
-                    labelClassName="max-w-[45%] font-medium text-foreground"
-                    preview={<span className="text-muted-foreground">{t(`network.palette.${node.type}`, { defaultValue: node.type })}</span>}
-                    meta={t('architect.brief.chars', { count: text.length })}
+                    name={name}
+                    kind={t(`network.palette.${node.type}`, { defaultValue: node.type })}
+                    text={text}
                     open={openIds.includes(id)}
+                    editable={editable}
                     onToggle={() => toggle(id)}
-                  >
-                    <PromptBody name={name} text={text} editable={editable} onSave={(next) => onSavePrompt(String(node.ref), next)} />
-                  </Entry>
+                    onSave={(next) => onSavePrompt(String(node.ref), next)}
+                  />
                 );
               })}
             </ul>
