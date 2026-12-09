@@ -2,7 +2,7 @@
 
 Agentus Network es una **aplicación de escritorio local**. En este PC construyes redes de agentes, modelos de idioma y herramientas, inicias **una** ejecución y la ves en vivo. La interfaz pertenece a la propia app (su ventana), no a Chrome ni a una página `file://`.
 
-Agentus ejecuta una **copia propia** de Ollama en su propio puerto, con la misma carpeta de modelos que el Ollama instalado. La copia se cierra con la app. El Ollama instalado y sus modelos no se tocan, tampoco al desinstalar. Cuando la app de Ollama se actualiza, Agentus sigue funcionando: la app avisa de la versión nueva y la adopta con un botón; para ello se reinicia. En el modo **Ollama externo** la app usa la dirección de Ajustes; si es local y el servicio está parado, arranca un Ollama instalado como antes.
+Agentus ejecuta una **copia propia** de Ollama en su propio puerto, con la misma carpeta de modelos que el Ollama instalado. La copia se cierra con la app. El Ollama instalado y sus modelos no se tocan, tampoco al desinstalar. Cuando la app de Ollama se actualiza, Agentus sigue funcionando: la app avisa de la versión nueva y la adopta con un botón; para ello se reinicia. Agentus también encuentra versiones nuevas de Ollama por sí mismo y las instala si lo pides (**Ajustes → Runtime**). En el modo **Ollama externo** la app usa la dirección de Ajustes; si es local y el servicio está parado, arranca un Ollama instalado como antes.
 
 ## Ventana y navegación
 

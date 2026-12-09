@@ -37,6 +37,7 @@ from pydantic import Field
 from app.common.http import client
 from app.common.winjob import KillOnCloseJob
 from app.http.app import ApiModel
+from app.runtime.ollama_release import UpgradeStatus
 from app.runtime.ollama_source import SourceInstall, clean_version, find_source, is_newer
 
 log = logging.getLogger("agentus.runtime.ollama")
@@ -87,6 +88,13 @@ class OwnOllamaStatus(ApiModel):
     run_busy: bool = False
     download_running: bool = False
     log_path: str | None = None
+    # The newest Ollama release (GitHub, checked hourly) and, when it is newer than the
+    # installed Ollama, the version Agentus offers to download and install.
+    latest_version: str | None = None
+    latest_size_bytes: int | None = None
+    latest_checked_at: str | None = None
+    upgrade_version: str | None = None
+    upgrade: UpgradeStatus | None = None
 
 
 # --- folder and state -------------------------------------------------------
@@ -451,6 +459,7 @@ class OwnOllama:
         self._ready_event = threading.Event()
         self._threads = False
         self._stopping = False
+        self._holding = False
         self._restarts: list[float] = []
         self.mode: Mode = "external"
         self.state: State = "disabled"
@@ -708,6 +717,39 @@ class OwnOllama:
         log.info("Ollama %s is ready; Agentus switches at the next start", version)
         return version
 
+    # the Ollama installer
+
+    def hold_for_installer(self) -> bool:
+        """Stop the copy before the Ollama installer runs: that ends every ollama.exe by
+        name, and the end would count as a crash. Requests wait meanwhile (``starting``)."""
+        with self._lock:
+            if self.mode != "own" or self.state != "running" or self._stopping:
+                return False
+            self._stopping = True
+            self._holding = True
+            daemon = self.daemon
+            self.daemon = None
+            self.state = "starting"
+            self._ready_event.clear()
+        if daemon is not None:
+            daemon.stop()
+        log.info("own Ollama stopped for the Ollama installer")
+        return True
+
+    def release_after_installer(self) -> None:
+        """Start the copy again, unless Agentus was shut down meanwhile."""
+        with self._op:
+            with self._lock:
+                if not self._holding:
+                    return
+                self._holding = False
+                if self.state == "stopped":
+                    return
+                self._stopping = False
+                version = self.folder.name if self.folder is not None else self.version
+            if not version or not self._start(version):
+                self._give_up("failed", "runtime.own.startFailed")
+
     # shutdown
 
     def shutdown(self) -> None:
@@ -810,9 +852,12 @@ def boot_ollama_runtime() -> None:
     if mode != "own" or sys.platform != "win32":
         own.begin("external")
         _start_external()
+        if sys.platform == "win32":
+            _watch_releases()
         return
     own.begin("own")
     atexit.register(own.shutdown)
+    _watch_releases()
 
     def _run() -> None:
         try:
@@ -822,6 +867,12 @@ def boot_ollama_runtime() -> None:
             own._give_up("failed", "runtime.own.startFailed")
 
     threading.Thread(target=_run, name="ollama-own-boot", daemon=True).start()
+
+
+def _watch_releases() -> None:
+    from app.runtime.ollama_release import get_release
+
+    get_release().watch()
 
 
 def shutdown_ollama_runtime() -> None:
@@ -834,12 +885,20 @@ def build_status() -> OwnOllamaStatus:
     from app.host.restart import can_restart
     from app.settings.service import is_run_busy
 
+    from app.runtime.ollama_release import get_release
+
     own = get_own()
     snap = own.snapshot()
+    release = get_release()
     configured = configured_mode()
     staged = snap.get("staged_version")
+    data = {**snap, **release.snapshot()}
+    # External mode has no copy check, and right after an update the release check is newer.
+    if release.installed and is_newer(release.installed, data.get("installed_version")):
+        data["installed_version"] = release.installed
     return OwnOllamaStatus(
-        **snap,
+        **data,
+        upgrade_version=release.offer(),
         configured_mode=configured,
         restart_required=configured != snap["mode"] or bool(staged),
         can_restart=can_restart(),

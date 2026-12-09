@@ -106,6 +106,8 @@ ROUTES: tuple[ContractRoute, ...] = (
     ContractRoute("GET", "/api/runtime/ollama", RUNTIME),
     ContractRoute("POST", "/api/runtime/ollama/check", RUNTIME),
     ContractRoute("POST", "/api/runtime/ollama/update", RUNTIME),
+    ContractRoute("POST", "/api/runtime/ollama/upgrade", RUNTIME),
+    ContractRoute("POST", "/api/runtime/ollama/upgrade/cancel", RUNTIME),
     ContractRoute("GET", "/api/mcp/recipes", MCP),
     ContractRoute("GET", "/api/mcp/servers", MCP),
     ContractRoute("POST", "/api/mcp/servers", MCP),

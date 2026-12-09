@@ -342,6 +342,17 @@
     }
   },
   "notify": {
+    "ollamaRelease": {
+      "title": "Ollama {{version}} is out",
+      "desc": "Installed is {{installed}}. Update under Settings → Runtime."
+    },
+    "ollamaUpgradeDone": {
+      "title": "Ollama {{version}} is installed",
+      "desc": "Agentus uses the new version after its next restart."
+    },
+    "ollamaUpgradeFailed": {
+      "title": "Ollama update failed"
+    },
     "ollamaUpdate": {
       "title": "Ollama {{version}} is available",
       "desc": "Agentus uses {{current}}. Switch in Settings → Runtime; Agentus restarts for it.",
@@ -542,6 +553,28 @@
       "openModels": "Open model library",
       "modelName": "Model",
       "modelSize": "Size",
+      "upgrade": {
+        "title": "Ollama {{version}} is out",
+        "desc": "Installed is {{installed}}. Agentus can download the official installer ({{size}}) and update Ollama.",
+        "button": "Download and install",
+        "resume": "Continue download",
+        "retry": "Try again",
+        "confirmTitle": "Install Ollama {{version}}?",
+        "confirmDesc": "Agentus downloads the official installer ({{size}}) from GitHub, checks its checksum and installs Ollama for your user, without administrator rights. During the installation Ollama is briefly unreachable. Agentus uses the new version after its next restart.",
+        "confirmOk": "Install",
+        "cancel": "Pause download",
+        "cancelled": "The download is paused. Next time it continues where it stopped.",
+        "wait": "One moment …",
+        "doneExternal": "Ollama {{version}} is installed.",
+        "failedTitle": "Ollama update failed",
+        "log": "Installer log: {{path}}",
+        "phase": {
+          "download": "Downloading Ollama {{version}}",
+          "verify": "Checking the installer",
+          "install": "Installing Ollama {{version}}; Ollama is briefly unreachable",
+          "adopt": "Taking Ollama {{version}} over into Agentus"
+        }
+      },
       "own": {
         "title": "Ollama runtime",
         "lead": "Agentus runs its own copy of Ollama. Updates of the Ollama app no longer interrupt Agentus.",
@@ -568,6 +601,10 @@
         "checkedAt": "checked {{time}}",
         "check": "Check for updates",
         "checkNone": "No newer Ollama version is installed.",
+        "latestLabel": "Newest Ollama version",
+        "latest": "Newest version: {{version}}",
+        "latestCurrent": "up to date",
+        "checkNoneLatest": "Ollama is up to date ({{version}}).",
         "updateTitle": "Ollama {{version}} is available",
         "updateDesc": "Agentus uses {{current}}. To switch, Agentus closes and opens again on its own.",
         "updateButton": "Switch and restart",
@@ -596,7 +633,16 @@
           "downloadRunning": "Wait until the model download has finished.",
           "notActive": "Agentus is not using its own Ollama copy right now.",
           "noUpdate": "No newer Ollama version is installed.",
-          "restartBusy": "Agentus does not restart while a run is active."
+          "restartBusy": "Agentus does not restart while a run is active.",
+          "upgradeDownload": "The Ollama installer could not be downloaded.",
+          "upgradeHash": "The downloaded installer does not match the checksum from GitHub. It was deleted and not run.",
+          "upgradeInstall": "The Ollama installer reported an error.",
+          "upgradeNotInstalled": "After the installation Ollama does not report the new version.",
+          "upgradeRunning": "An Ollama update is already running.",
+          "upgradeNone": "There is no newer Ollama version.",
+          "upgradeUnsupported": "Ollama updates through Agentus are available on Windows only.",
+          "upgradeCheckFailed": "GitHub could not be asked for the newest Ollama version. Try again later.",
+          "upgradeDiskFull": "Not enough disk space for the Ollama update. Installer and installation need a good 6 GB."
         }
       },
       "status": {

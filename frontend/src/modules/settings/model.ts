@@ -123,6 +123,21 @@ export type OllamaRuntimeState =
   | 'unavailable'
   | 'stopped';
 
+export type OllamaUpgradePhase = 'download' | 'verify' | 'install' | 'adopt' | 'done' | 'failed' | 'cancelled';
+
+/** Download and install of the newest Ollama release, run by the backend. */
+export type OllamaUpgrade = {
+  phase: OllamaUpgradePhase;
+  version: string;
+  completed?: number | null;
+  total?: number | null;
+  errorKey?: string | null;
+  detail?: string | null;
+  logPath?: string | null;
+  /** The new version waits in Agentus' copy for the next start. */
+  staged: boolean;
+};
+
 /** Agentus' own Ollama copy (``GET /api/runtime/ollama``). */
 export type OllamaRuntimeStatus = {
   mode: OllamaRuntimeMode;
@@ -142,6 +157,13 @@ export type OllamaRuntimeStatus = {
   runBusy: boolean;
   downloadRunning: boolean;
   logPath?: string | null;
+  /** Newest Ollama release on GitHub, checked at start and every hour. */
+  latestVersion?: string | null;
+  latestSizeBytes?: number | null;
+  latestCheckedAt?: string | null;
+  /** Newer than the installed Ollama: Agentus can download and install it. */
+  upgradeVersion?: string | null;
+  upgrade?: OllamaUpgrade | null;
 };
 
 export type AppSettings = {

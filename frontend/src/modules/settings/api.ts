@@ -209,6 +209,23 @@ export async function checkOllamaRuntime(): Promise<OllamaRuntimeStatus> {
   return status;
 }
 
+/** Phases in which the backend downloads, checks, installs or takes over a new Ollama. */
+export const OLLAMA_UPGRADE_RUNNING = new Set(['download', 'verify', 'install', 'adopt']);
+
+/** Download and install the newest Ollama release; the status follows it. */
+export async function startOllamaUpgrade(): Promise<OllamaRuntimeStatus> {
+  const status = await apiFetch<OllamaRuntimeStatus>('/runtime/ollama/upgrade', { method: 'POST' });
+  queryClient.setQueryData(['runtime', 'ollama'], status);
+  return status;
+}
+
+/** Stop the installer download; the next start continues it. */
+export async function cancelOllamaUpgrade(): Promise<OllamaRuntimeStatus> {
+  const status = await apiFetch<OllamaRuntimeStatus>('/runtime/ollama/upgrade/cancel', { method: 'POST' });
+  queryClient.setQueryData(['runtime', 'ollama'], status);
+  return status;
+}
+
 /** Copy and test the installed Ollama version; ``restart`` says the window closes now. */
 export async function applyOllamaUpdate(): Promise<{ version: string; restart: boolean }> {
   const result = await apiFetch<{ version: string; restart: boolean }>('/runtime/ollama/update', {
@@ -234,8 +251,10 @@ export function useOllamaRuntimeQuery() {
   return useQuery({
     queryKey: ['runtime', 'ollama'],
     queryFn: getOllamaRuntime,
-    refetchInterval: (query) =>
-      OLLAMA_SETTLING.has(query.state.data?.state ?? '') ? 2_000 : 5 * 60_000,
+    refetchInterval: (query) => {
+      if (OLLAMA_UPGRADE_RUNNING.has(query.state.data?.upgrade?.phase ?? '')) return 1_000;
+      return OLLAMA_SETTLING.has(query.state.data?.state ?? '') ? 2_000 : 5 * 60_000;
+    },
   });
 }
 

@@ -1,7 +1,8 @@
 """POST /runtime/ping, GET /runtime/models, POST /runtime/test-llm, GET /runtime/resources.
 
 GET /runtime/ollama, POST /runtime/ollama/check and POST /runtime/ollama/update
-report and update Agentus' own Ollama copy.
+report and update Agentus' own Ollama copy. POST /runtime/ollama/upgrade downloads and
+installs the newest Ollama release; POST /runtime/ollama/upgrade/cancel stops its download.
 """
 
 from __future__ import annotations
@@ -35,6 +36,7 @@ from app.runtime.ollama_own import (
     download_running,
     get_own,
 )
+from app.runtime.ollama_release import UpgradeError, get_release
 from app.runtime.vram_est import vram_profile
 
 router = APIRouter()
@@ -75,6 +77,23 @@ def runtime_ollama_check() -> OwnOllamaStatus:
     own = get_own()
     if own.mode == "own":
         own.check_update()
+    get_release().check(force=True)
+    return build_status()
+
+
+@router.post("/runtime/ollama/upgrade", response_model=OwnOllamaStatus)
+def runtime_ollama_upgrade() -> OwnOllamaStatus:
+    """Download, check and install the newest Ollama; Agentus' copy takes it over."""
+    try:
+        get_release().start()
+    except UpgradeError as exc:
+        raise AppError(exc.key, status_code=409) from None
+    return build_status()
+
+
+@router.post("/runtime/ollama/upgrade/cancel", response_model=OwnOllamaStatus)
+def runtime_ollama_upgrade_cancel() -> OwnOllamaStatus:
+    get_release().cancel()
     return build_status()
 
 

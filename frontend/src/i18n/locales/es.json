@@ -342,6 +342,17 @@
     }
   },
   "notify": {
+    "ollamaRelease": {
+      "title": "Ha salido Ollama {{version}}",
+      "desc": "Está instalada la {{installed}}. Actualízalo en Ajustes → Runtime."
+    },
+    "ollamaUpgradeDone": {
+      "title": "Ollama {{version}} está instalado",
+      "desc": "Agentus usa la versión nueva tras su próximo reinicio."
+    },
+    "ollamaUpgradeFailed": {
+      "title": "La actualización de Ollama falló"
+    },
     "ollamaUpdate": {
       "title": "Ollama {{version}} está disponible",
       "desc": "Agentus usa {{current}}. Cámbialo en Ajustes → Runtime; Agentus se reinicia para ello.",
@@ -542,6 +553,28 @@
       "openModels": "Abrir la biblioteca de modelos",
       "modelName": "Modelo",
       "modelSize": "Tamaño",
+      "upgrade": {
+        "title": "Ha salido Ollama {{version}}",
+        "desc": "Está instalada la {{installed}}. Agentus puede descargar el instalador oficial ({{size}}) y actualizar Ollama.",
+        "button": "Descargar e instalar",
+        "resume": "Continuar la descarga",
+        "retry": "Reintentar",
+        "confirmTitle": "¿Instalar Ollama {{version}}?",
+        "confirmDesc": "Agentus descarga el instalador oficial ({{size}}) de GitHub, comprueba su suma de comprobación e instala Ollama para tu usuario, sin derechos de administrador. Durante la instalación Ollama no está disponible por un momento. Agentus usa la versión nueva tras su próximo reinicio.",
+        "confirmOk": "Instalar",
+        "cancel": "Pausar la descarga",
+        "cancelled": "La descarga está en pausa. La próxima vez continúa donde se detuvo.",
+        "wait": "Un momento …",
+        "doneExternal": "Ollama {{version}} está instalado.",
+        "failedTitle": "La actualización de Ollama falló",
+        "log": "Registro del instalador: {{path}}",
+        "phase": {
+          "download": "Descargando Ollama {{version}}",
+          "verify": "Comprobando el instalador",
+          "install": "Instalando Ollama {{version}}; Ollama no está disponible por un momento",
+          "adopt": "Pasando Ollama {{version}} a Agentus"
+        }
+      },
       "own": {
         "title": "Entorno de Ollama",
         "lead": "Agentus ejecuta su propia copia de Ollama. Las actualizaciones de la app de Ollama ya no interrumpen Agentus.",
@@ -568,6 +601,10 @@
         "checkedAt": "comprobado {{time}}",
         "check": "Buscar actualizaciones",
         "checkNone": "No hay una versión más reciente de Ollama instalada.",
+        "latestLabel": "Versión más reciente de Ollama",
+        "latest": "Versión más reciente: {{version}}",
+        "latestCurrent": "al día",
+        "checkNoneLatest": "Ollama está al día ({{version}}).",
         "updateTitle": "Ollama {{version}} está disponible",
         "updateDesc": "Agentus usa {{current}}. Para cambiar, Agentus se cierra y se vuelve a abrir solo.",
         "updateButton": "Cambiar y reiniciar",
@@ -596,7 +633,16 @@
           "downloadRunning": "Espera a que termine la descarga del modelo.",
           "notActive": "Agentus no está usando ahora su propia copia de Ollama.",
           "noUpdate": "No hay una versión más reciente de Ollama instalada.",
-          "restartBusy": "Agentus no se reinicia mientras haya una ejecución activa."
+          "restartBusy": "Agentus no se reinicia mientras haya una ejecución activa.",
+          "upgradeDownload": "No se pudo descargar el instalador de Ollama.",
+          "upgradeHash": "El instalador descargado no coincide con la suma de comprobación de GitHub. Se eliminó y no se ejecutó.",
+          "upgradeInstall": "El instalador de Ollama informó de un error.",
+          "upgradeNotInstalled": "Tras la instalación, Ollama no indica la versión nueva.",
+          "upgradeRunning": "Ya hay una actualización de Ollama en curso.",
+          "upgradeNone": "No hay una versión más reciente de Ollama.",
+          "upgradeUnsupported": "Las actualizaciones de Ollama a través de Agentus solo existen en Windows.",
+          "upgradeCheckFailed": "No se pudo consultar en GitHub la versión más reciente de Ollama. Inténtalo más tarde.",
+          "upgradeDiskFull": "No hay espacio suficiente para la actualización de Ollama. El instalador y la instalación necesitan algo más de 6 GB."
         }
       },
       "status": {

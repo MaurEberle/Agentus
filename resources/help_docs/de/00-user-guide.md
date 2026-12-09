@@ -2,7 +2,7 @@
 
 Agentus Network ist eine **lokale Desktop-App**. Du baust auf diesem PC Netze aus Agenten, Sprachmodellen und Werkzeugen, startest **einen** Lauf und siehst ihn live. Die Oberfläche gehört zur App selbst (eigenes Fenster), nicht zu Chrome und nicht zu einer `file://`-Seite.
 
-Agentus startet eine **eigene Kopie** von Ollama auf eigenem Port, mit demselben Modellordner wie das installierte Ollama. Die Kopie endet mit der App. Das installierte Ollama und seine Modelle bleiben unberührt, auch beim Deinstallieren. Aktualisiert sich die Ollama-App, läuft Agentus weiter: Die App meldet die neuere Version und übernimmt sie auf Knopfdruck; dafür startet sie neu. Im Betrieb **Externes Ollama** nutzt die App die Adresse aus den Einstellungen; ist sie lokal und der Dienst aus, startet die App ein installiertes Ollama wie früher.
+Agentus startet eine **eigene Kopie** von Ollama auf eigenem Port, mit demselben Modellordner wie das installierte Ollama. Die Kopie endet mit der App. Das installierte Ollama und seine Modelle bleiben unberührt, auch beim Deinstallieren. Aktualisiert sich die Ollama-App, läuft Agentus weiter: Die App meldet die neuere Version und übernimmt sie auf Knopfdruck; dafür startet sie neu. Neue Ollama-Versionen findet Agentus auch selbst und installiert sie auf Wunsch (**Einstellungen → Runtime**). Im Betrieb **Externes Ollama** nutzt die App die Adresse aus den Einstellungen; ist sie lokal und der Dienst aus, startet die App ein installiertes Ollama wie früher.
 
 ## Fenster und Navigation
 

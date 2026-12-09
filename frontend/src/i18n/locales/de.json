@@ -342,6 +342,17 @@
     }
   },
   "notify": {
+    "ollamaRelease": {
+      "title": "Ollama {{version}} ist erschienen",
+      "desc": "Installiert ist {{installed}}. Aktualisieren unter Einstellungen → Runtime."
+    },
+    "ollamaUpgradeDone": {
+      "title": "Ollama {{version}} ist installiert",
+      "desc": "Agentus nutzt die neue Version nach dem nächsten Neustart."
+    },
+    "ollamaUpgradeFailed": {
+      "title": "Ollama-Update fehlgeschlagen"
+    },
     "ollamaUpdate": {
       "title": "Ollama {{version}} ist verfügbar",
       "desc": "Agentus nutzt {{current}}. Übernehmen unter Einstellungen → Runtime; Agentus startet dafür neu.",
@@ -542,6 +553,28 @@
       "openModels": "Zur Modellverwaltung",
       "modelName": "Modell",
       "modelSize": "Größe",
+      "upgrade": {
+        "title": "Ollama {{version}} ist erschienen",
+        "desc": "Installiert ist {{installed}}. Agentus kann den offiziellen Installer ({{size}}) laden und Ollama aktualisieren.",
+        "button": "Herunterladen und installieren",
+        "resume": "Download fortsetzen",
+        "retry": "Erneut versuchen",
+        "confirmTitle": "Ollama {{version}} installieren?",
+        "confirmDesc": "Agentus lädt den offiziellen Installer ({{size}}) von GitHub, prüft seine Prüfsumme und installiert Ollama für deinen Benutzer, ohne Administratorrechte. Während der Installation ist Ollama kurz nicht erreichbar. Die neue Version nutzt Agentus nach dem nächsten Neustart.",
+        "confirmOk": "Installieren",
+        "cancel": "Download anhalten",
+        "cancelled": "Der Download ist angehalten. Beim nächsten Mal geht es dort weiter.",
+        "wait": "Einen Moment …",
+        "doneExternal": "Ollama {{version}} ist installiert.",
+        "failedTitle": "Ollama-Update fehlgeschlagen",
+        "log": "Installer-Protokoll: {{path}}",
+        "phase": {
+          "download": "Lädt Ollama {{version}} herunter",
+          "verify": "Prüft den Installer",
+          "install": "Installiert Ollama {{version}}; Ollama ist kurz nicht erreichbar",
+          "adopt": "Übernimmt Ollama {{version}} in Agentus"
+        }
+      },
       "own": {
         "title": "Ollama-Laufzeit",
         "lead": "Agentus startet eine eigene Kopie von Ollama. Updates der Ollama-App unterbrechen Agentus dann nicht mehr.",
@@ -568,6 +601,10 @@
         "checkedAt": "geprüft {{time}}",
         "check": "Nach Updates suchen",
         "checkNone": "Keine neuere Ollama-Version installiert.",
+        "latestLabel": "Neueste Ollama-Version",
+        "latest": "Neueste Version: {{version}}",
+        "latestCurrent": "aktuell",
+        "checkNoneLatest": "Ollama ist aktuell ({{version}}).",
         "updateTitle": "Ollama {{version}} ist verfügbar",
         "updateDesc": "Agentus nutzt {{current}}. Zum Übernehmen wird Agentus geschlossen und startet von selbst neu.",
         "updateButton": "Übernehmen und neu starten",
@@ -596,7 +633,16 @@
           "downloadRunning": "Warte, bis der Modell-Download fertig ist.",
           "notActive": "Agentus nutzt gerade keine eigene Ollama-Kopie.",
           "noUpdate": "Es ist keine neuere Ollama-Version installiert.",
-          "restartBusy": "Während ein Lauf aktiv ist, startet Agentus nicht neu."
+          "restartBusy": "Während ein Lauf aktiv ist, startet Agentus nicht neu.",
+          "upgradeDownload": "Der Ollama-Installer ließ sich nicht herunterladen.",
+          "upgradeHash": "Der heruntergeladene Installer passt nicht zur Prüfsumme von GitHub. Er wurde gelöscht und nicht ausgeführt.",
+          "upgradeInstall": "Der Ollama-Installer meldete einen Fehler.",
+          "upgradeNotInstalled": "Nach der Installation meldet Ollama nicht die neue Version.",
+          "upgradeRunning": "Ein Ollama-Update läuft schon.",
+          "upgradeNone": "Es gibt keine neuere Ollama-Version.",
+          "upgradeUnsupported": "Ollama-Updates über Agentus gibt es nur unter Windows.",
+          "upgradeCheckFailed": "Die neueste Ollama-Version ließ sich bei GitHub nicht abfragen. Versuche es später noch einmal.",
+          "upgradeDiskFull": "Zu wenig Speicherplatz für das Ollama-Update. Installer und Installation brauchen gut 6 GB."
         }
       },
       "status": {

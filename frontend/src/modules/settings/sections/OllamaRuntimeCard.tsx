@@ -13,13 +13,18 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Spinner } from '@/components/ui/spinner';
+import { formatBytes } from '@/lib/format';
 import { notify } from '@/lib/notifications';
 import { ollamaMessageKey } from '@/lib/ollamaRuntime';
 import {
+  OLLAMA_UPGRADE_RUNNING,
   applyOllamaUpdate,
+  cancelOllamaUpgrade,
   checkOllamaRuntime,
   patchSettings,
   restartApp,
+  startOllamaUpgrade,
   useOllamaRuntimeQuery,
   useSettingsQuery,
 } from '@/modules/settings/api';
@@ -50,12 +55,20 @@ export function OllamaRuntimeCard() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [updating, setUpdating] = useState(false);
   const [restarting, setRestarting] = useState(false);
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const [upgradeStarting, setUpgradeStarting] = useState(false);
 
   const configured: OllamaRuntimeMode = settings?.ollamaRuntime ?? status?.configuredMode ?? 'own';
   const own = status?.mode === 'own';
   const update = own ? status?.updateVersion : null;
   const blocked = Boolean(status?.runBusy || status?.downloadRunning);
   const messageKey = own ? ollamaMessageKey(status?.messageKey) : null;
+  // The newest release (GitHub, hourly) when it is newer than the installed Ollama.
+  const offer = status?.upgradeVersion ?? null;
+  const job = status?.upgrade ?? null;
+  const jobRunning = Boolean(job && OLLAMA_UPGRADE_RUNNING.has(job.phase));
+  const setupSize = status?.latestSizeBytes ? formatBytes(status.latestSizeBytes, i18n.language) : '?';
+  const percent = job?.total ? Math.min(100, Math.round(((job.completed ?? 0) / job.total) * 100)) : null;
 
   async function changeMode(next: string) {
     if (next !== 'own' && next !== 'external') return;
@@ -74,8 +87,13 @@ export function OllamaRuntimeCard() {
     setChecking(true);
     try {
       const next = await checkOllamaRuntime();
-      if (!next.updateVersion) {
-        notify({ titleKey: 'settings.runtime.own.checkNone', variant: 'success', persist: false });
+      if (!next.updateVersion && !next.upgradeVersion) {
+        notify({
+          titleKey: next.latestVersion ? 'settings.runtime.own.checkNoneLatest' : 'settings.runtime.own.checkNone',
+          values: { version: next.latestVersion ?? '' },
+          variant: 'success',
+          persist: false,
+        });
       }
     } catch (error) {
       notify({ titleKey: errorKey(error), variant: 'error' });
@@ -104,6 +122,28 @@ export function OllamaRuntimeCard() {
       void refetch();
     } finally {
       setUpdating(false);
+    }
+  }
+
+  async function upgrade() {
+    setUpgradeStarting(true);
+    try {
+      await startOllamaUpgrade();
+      setUpgradeOpen(false);
+    } catch (error) {
+      setUpgradeOpen(false);
+      notify({ titleKey: errorKey(error), variant: 'error' });
+      void refetch();
+    } finally {
+      setUpgradeStarting(false);
+    }
+  }
+
+  async function stopDownload() {
+    try {
+      await cancelOllamaUpgrade();
+    } catch (error) {
+      notify({ titleKey: errorKey(error), variant: 'error' });
     }
   }
 
@@ -163,7 +203,7 @@ export function OllamaRuntimeCard() {
               </dd>
             ) : null}
           </div>
-          {own ? (
+          {own || status.installedVersion ? (
             <div className="text-muted-foreground">
               <dt className="sr-only">{t('settings.runtime.own.installedLabel')}</dt>
               <dd>
@@ -178,12 +218,90 @@ export function OllamaRuntimeCard() {
               </dd>
             </div>
           ) : null}
+          {status.latestVersion ? (
+            <div className="text-muted-foreground">
+              <dt className="sr-only">{t('settings.runtime.own.latestLabel')}</dt>
+              <dd>
+                {t('settings.runtime.own.latest', { version: status.latestVersion })}
+                {!offer && status.installedVersion ? ` · ${t('settings.runtime.own.latestCurrent')}` : ''}
+                {status.latestCheckedAt
+                  ? ` · ${t('settings.runtime.own.checkedAt', {
+                      time: new Date(status.latestCheckedAt).toLocaleString(i18n.language),
+                    })}`
+                  : ''}
+              </dd>
+            </div>
+          ) : null}
         </dl>
       ) : null}
 
       {restarting ? (
         <Alert>
           <AlertTitle>{t('settings.runtime.own.restarting')}</AlertTitle>
+        </Alert>
+      ) : null}
+
+      {!restarting && job && jobRunning ? (
+        <Alert>
+          <AlertTitle>{t(`settings.runtime.upgrade.phase.${job.phase}`, { version: job.version })}</AlertTitle>
+          <AlertDescription className="space-y-2">
+            {job.phase === 'download' && percent != null ? (
+              <>
+                <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
+                  <div className="h-full bg-primary transition-[width]" style={{ width: `${percent}%` }} />
+                </div>
+                <p className="text-xs">
+                  {formatBytes(job.completed ?? 0, i18n.language)} / {formatBytes(job.total ?? 0, i18n.language)}
+                </p>
+                <Button type="button" size="sm" variant="outline" onClick={() => void stopDownload()}>
+                  {t('settings.runtime.upgrade.cancel')}
+                </Button>
+              </>
+            ) : (
+              <p className="flex items-center gap-2">
+                <Spinner size="sm" />
+                {t('settings.runtime.upgrade.wait')}
+              </p>
+            )}
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      {!restarting && job?.phase === 'failed' ? (
+        <Alert variant="destructive">
+          <AlertTitle>{t('settings.runtime.upgrade.failedTitle')}</AlertTitle>
+          <AlertDescription className="space-y-2">
+            <p>
+              {t(ollamaMessageKey(job.errorKey) ?? 'settings.runtime.own.messages.upgradeInstall')}
+              {job.detail ? ` (${job.detail})` : ''}
+            </p>
+            {job.logPath ? <p className="break-all text-xs">{t('settings.runtime.upgrade.log', { path: job.logPath })}</p> : null}
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      {!restarting && job?.phase === 'done' && !job.staged ? (
+        <Alert>
+          <AlertTitle>{t('settings.runtime.upgrade.doneExternal', { version: job.version })}</AlertTitle>
+        </Alert>
+      ) : null}
+
+      {!restarting && offer && !jobRunning ? (
+        <Alert>
+          <AlertTitle>{t('settings.runtime.upgrade.title', { version: offer })}</AlertTitle>
+          <AlertDescription className="space-y-3">
+            <p>{t('settings.runtime.upgrade.desc', { installed: status?.installedVersion ?? '', size: setupSize })}</p>
+            {job?.phase === 'cancelled' ? <p>{t('settings.runtime.upgrade.cancelled')}</p> : null}
+            {status?.runBusy ? <p>{t('settings.runtime.own.messages.busy')}</p> : null}
+            {status?.downloadRunning ? <p>{t('settings.runtime.own.messages.downloadRunning')}</p> : null}
+            <Button type="button" size="sm" disabled={blocked} onClick={() => setUpgradeOpen(true)}>
+              {job?.phase === 'cancelled'
+                ? t('settings.runtime.upgrade.resume')
+                : job?.phase === 'failed'
+                  ? t('settings.runtime.upgrade.retry')
+                  : t('settings.runtime.upgrade.button')}
+            </Button>
+          </AlertDescription>
         </Alert>
       ) : null}
 
@@ -223,9 +341,9 @@ export function OllamaRuntimeCard() {
         </Alert>
       ) : null}
 
-      {own ? (
+      {status ? (
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={() => void check()} loading={checking} disabled={checking || restarting}>
+          <Button type="button" variant="outline" size="sm" onClick={() => void check()} loading={checking} disabled={checking || restarting || jobRunning}>
             {t('settings.runtime.own.check')}
           </Button>
           {status?.logPath ? (
@@ -235,6 +353,23 @@ export function OllamaRuntimeCard() {
           ) : null}
         </div>
       ) : null}
+
+      <AlertDialog open={upgradeOpen} onOpenChange={(open) => !upgradeStarting && setUpgradeOpen(open)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('settings.runtime.upgrade.confirmTitle', { version: offer ?? '' })}</AlertDialogTitle>
+            <AlertDialogDescription>{t('settings.runtime.upgrade.confirmDesc', { size: setupSize })}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <Button type="button" variant="outline" disabled={upgradeStarting} onClick={() => setUpgradeOpen(false)}>
+              {t('settings.common.cancel')}
+            </Button>
+            <Button type="button" loading={upgradeStarting} disabled={upgradeStarting} onClick={() => void upgrade()}>
+              {t('settings.runtime.upgrade.confirmOk')}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={confirmOpen} onOpenChange={(open) => !updating && setConfirmOpen(open)}>
         <AlertDialogContent>
