@@ -18,7 +18,13 @@ from app.mcp.recipe_loader import get_recipe
 from app.mcp.payload import coerce_tool_arguments, compact_tool_result
 from app.http.errors import AppError
 from app.mcp.runtime_check import resolve_stdio_command, runtime_available
-from app.mcp.excel_files import annotate_excel_tools, folder_tool_result, prepare_excel_write, workbook_hint
+from app.mcp.excel_files import (
+    annotate_excel_tools,
+    folder_tool_result,
+    prepare_excel_write,
+    workbook_hint,
+    workbook_path_problem,
+)
 from app.mcp.sandbox import confine_tool_arguments, reject_app_db_dsn, resolve_args
 
 IDLE_SEC = 300.0
@@ -344,6 +350,17 @@ async def _list_tools_tolerant(session: Any) -> list[McpToolInfo]:
         raw_items = raw.get("tools") if isinstance(raw, dict) else None
     seed_tool_output_cache(session, tools, raw_items)
     return tools
+
+
+def error_message(result: object) -> str | None:
+    """The text of a failed call's result, when it is text; None for structured data."""
+    if isinstance(result, str):
+        text = result.strip()
+    elif isinstance(result, list) and result and all(isinstance(item, str) for item in result):
+        text = "\n".join(item.strip() for item in result).strip()
+    else:
+        return None
+    return text[:2000] or None
 
 
 def call_result_from_payload(raw: object) -> dict[str, Any]:
@@ -710,14 +727,17 @@ class McpSessions:
                 "error": mask_text(str(exc)[:400]),
             }
         if raw.get("isError"):
-            payload = {
-                "ok": False,
-                "errorKey": "mcp.call.failed",
-                "result": mask_content_obj(raw.get("result")),
-            }
-            if live.recipe_id == "excel" and live.root:
-                payload["error"] = workbook_hint(live.root)
-            return payload
+            result = mask_content_obj(raw.get("result"))
+            if live.recipe_id == "excel" and live.root and workbook_path_problem(args):
+                # The path is no workbook file: the list of workbooks in the folder helps.
+                return {"ok": False, "errorKey": "mcp.call.failed", "result": result, "error": workbook_hint(live.root)}
+            message = error_message(result)
+            if message:
+                # The server's own words, for the model and the run log. Every Excel error got
+                # "must be a workbook file, not a folder" before, also a wrong row count: the
+                # model was told two things, the log only the wrong one (run ec4df62a).
+                return {"ok": False, "errorKey": "mcp.call.failed", "error": message}
+            return {"ok": False, "errorKey": "mcp.call.failed", "result": result}
         # Narrow mask (H5): results are data the model works with, not log text.
         return {"ok": True, "result": mask_content_obj(compact_tool_result(raw.get("result")))}
 

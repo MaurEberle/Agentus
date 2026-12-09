@@ -141,6 +141,25 @@ def prepare_excel_write(tool_name: str, arguments: dict) -> bool:
         return False
 
 
+def workbook_path_problem(arguments: dict) -> bool:
+    """The path is no workbook file (empty, a folder, no Excel suffix): then the workbook list helps.
+
+    Any other error of the Excel server is about the call itself, such as "number of rows in
+    data (8) does not match range size (9)" (runs 54ecbe7f and ec4df62a, 2026-12-08/09).
+    """
+    raw = arguments.get("fileAbsolutePath") or arguments.get("filepath") or arguments.get("path") or ""
+    text = str(raw).strip()
+    if not text:
+        return True
+    path = Path(text).expanduser()
+    try:
+        if path.is_dir():
+            return True
+    except OSError:
+        return True
+    return path.suffix.lower() not in _SUFFIXES
+
+
 def folder_tool_result(arguments: dict, root: str | None) -> str | None:
     if not root:
         return None

@@ -454,3 +454,39 @@ def test_git_call_keeps_target_revision(api_env, monkeypatch, tmp_path) -> None:
     assert name == "git_diff"
     assert args["target"] == "main"
     SESSIONS.close_all()
+
+
+def test_an_excel_error_keeps_the_servers_own_words(api_env, monkeypatch, tmp_path) -> None:
+    """Run ec4df62a: a wrong row count came with "not a folder"; the log showed only that."""
+    init()
+    folder = tmp_path / "Reiseanalyst"
+    folder.mkdir()
+    (folder / "Plan.xlsx").write_bytes(b"PK")
+    fake = FakeSession(result="number of rows in data (8) does not match range size (9)", is_error=True)
+    monkeypatch.setattr("app.mcp.sessions.connect_transport", lambda **k: fake)
+    monkeypatch.setattr("app.mcp.sessions.runtime_available", lambda runtime: True)
+    item = create_server(McpServerCreate(recipe_id="excel", enabled=True))
+    SESSIONS.open_for([item.id], root_overrides={item.id: str(folder)})
+    try:
+        args = {"sheetName": "Hotels", "range": "A1:H9", "values": [["a"]]}
+        out = SESSIONS.call(item.id, "excel_write_to_sheet", {**args, "fileAbsolutePath": str(folder / "Plan.xlsx")})
+        assert out == {
+            "ok": False,
+            "errorKey": "mcp.call.failed",
+            "error": "number of rows in data (8) does not match range size (9)",
+        }
+        # A path that is no workbook file still gets the list of workbooks.
+        out = SESSIONS.call(item.id, "excel_write_to_sheet", {**args, "fileAbsolutePath": str(folder / "Plan.csv")})
+        assert "not a folder" in out["error"] and "Plan.xlsx" in out["error"]
+        assert out["result"] == "number of rows in data (8) does not match range size (9)"
+    finally:
+        SESSIONS.close_all()
+
+
+def test_error_message_reads_text_and_leaves_data_alone() -> None:
+    from app.mcp.sessions import error_message
+
+    assert error_message("  Error: boom  ") == "Error: boom"
+    assert error_message(["first", "second"]) == "first\nsecond"
+    assert error_message({"code": 3}) is None
+    assert error_message("") is None

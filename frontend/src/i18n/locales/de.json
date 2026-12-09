@@ -2594,6 +2594,7 @@
         "toolWithdrawn": "Werkzeug {{name}} ist für diesen Schritt zurückgezogen: wiederholt derselbe Fehler oder derselbe Aufruf ({{error}}).",
         "stepClose": "Grenze von {{calls}} Agentenaufrufen erreicht. Der Orchestrator fasst zusammen, dann endet der Lauf.",
         "toolRepeated": "Werkzeugaufruf {{name}} nicht ausgeführt: derselbe Aufruf lief in diesem Schritt schon.",
+        "callGuarded": "Auftrag an {{agent}} nicht abgeschickt: {{agent}} hat kein Werkzeug für {{tools}}, das hier gescheitert ist. Der Orchestrator entscheidet neu.",
         "decisionTool": "Der Orchestrator hat über das Werkzeug {{name}} entschieden."
       }
     },

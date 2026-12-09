@@ -2527,6 +2527,7 @@
         "toolWithdrawn": "La herramienta {{name}} se retira en este paso: el mismo error o la misma llamada una y otra vez ({{error}}).",
         "stepClose": "Límite de {{calls}} encargos alcanzado. El orquestador resume y la ejecución termina.",
         "toolRepeated": "Llamada {{name}} no ejecutada: la misma llamada ya se hizo en este paso.",
+        "callGuarded": "Encargo a {{agent}} no enviado: {{agent}} no tiene herramienta para {{tools}}, que falló aquí. El orquestador decide de nuevo.",
         "decisionTool": "El orquestador decidió mediante la herramienta {{name}}."
       }
     },

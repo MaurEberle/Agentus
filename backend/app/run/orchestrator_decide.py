@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 import traceback
+from typing import Any
 
 from app.db.runs import insert_call
 from app.db.vault import get as vault_get
@@ -25,6 +27,8 @@ from app.run.limits import (
     STREAM_IDLE_TIMEOUT_SEC,
 )
 from app.run.memory import RunMemory, ToolEvent, clip_tool_messages
+from app.mcp.names import PREFIX as _MCP_PREFIX
+from app.mcp.names import safe_token
 from app.help.visible import strip_think
 from app.run.orchestrate import (
     asks_user,
@@ -64,20 +68,42 @@ _TOOL_CAP_NOTE = (
 
 _SKIP_STEP_LIMIT = "Not run: tool limit for this step reached."
 
+# The decision tools come only with own tools (``decision_schemas``). A note names what the
+# next turn can do: "one JSON object" to a model that decides by tool call left it puzzling
+# what a decision was, and "Decide now: call_agent, …" sent it to an agent without the tools
+# for the work (runs 54ecbe7f and ec4df62a, 2026-12-08/09: an Excel export handed to the
+# web-search agent "Urlaubsort").
+_DECIDE_TOOLS = "decide with ask_user, reply, finish or call_agent"
+_DECIDE_JSON = "decide with one JSON object (ask, reply, finish or call)"
+_NO_HANDOFF = (
+    "Give work to an agent only if its own tools can do it. If none can, do not pass it on: "
+    "tell the user what failed (reply) or ask how to go on (ask_user)."
+)
+
+
+def _decide(tools_offered: bool) -> str:
+    return _DECIDE_TOOLS if tools_offered else _DECIDE_JSON
+
+
 _WITHDRAWN_NOTE = (
     "{name} failed {count} times in a row with the same error ({error}). It is withdrawn for the rest of "
-    "this decision. Decide with one JSON object, or use another tool."
+    "this decision. Use another tool, or {decide}. " + _NO_HANDOFF
 )
 _SKIP_WITHDRAWN = "Not run: this tool is withdrawn for the rest of this decision."
 
 _REPEATED_DETAIL = (
     "Not run: you already made this exact call in this step and its result is above. "
-    "Do not repeat it. Decide now: call_agent, ask_user, reply or finish, or one JSON object."
+    "Do not repeat it; use that result. Then " + _DECIDE_TOOLS + ". " + _NO_HANDOFF
 )
 
 _REPEAT_WITHDRAWN_NOTE = (
     "{name} was called again with the same arguments {count} times. It is withdrawn for the rest of this "
-    "decision. Decide now: call_agent, ask_user, reply or finish, or one JSON object."
+    "decision. Use another tool, or {decide}. " + _NO_HANDOFF
+)
+
+_CALL_GUARD_NOTE = (
+    "Not sent: {agent} has no tool for {tools}, which failed here. It cannot do this work. "
+    + _NO_HANDOFF
 )
 
 _DECIDE_NOW_NOTE = (
@@ -91,19 +117,85 @@ _ANNOUNCE_NOTE = (
 )
 
 
-def _error_of(body: str) -> str:
-    """The error key of a failed tool answer, for the same-error count."""
+# Keys that say only "the tool failed": the message tells which error it was.
+_GENERIC_ERRORS = frozenset({"mcp.call.failed"})
+_DIGITS = re.compile(r"\d+")
+
+
+def _error_parts(body: str) -> tuple[str, str]:
+    """(identity, label) of a failed tool answer: identity for the same-error count, label for the note.
+
+    An MCP error always has the key ``mcp.call.failed``. A wrong row count, a missing sheet
+    and a missing file counted as one error, and the Excel tool was withdrawn while the
+    model was fixing different mistakes (run ec4df62a). For those the message decides;
+    numbers do not ("8 rows for a range of 9" and "25 for 20" are the same mistake).
+    """
     try:
         data = json.loads(body)
     except ValueError:
-        return "failed"
+        return "failed", "failed"
     if not isinstance(data, dict):
-        return "failed"
-    return str(data.get("errorKey") or data.get("error") or "failed")
+        return "failed", "failed"
+    key = str(data.get("errorKey") or data.get("error") or "failed")
+    if key not in _GENERIC_ERRORS:
+        return key, key
+    message = data.get("error") if isinstance(data.get("error"), str) else ""
+    text = " ".join(str(message).split())
+    if not text:
+        return key, key
+    shape = _DIGITS.sub("#", text.lower())[:160]
+    return f"{key}: {shape}", text[:160]
+
+
+def _error_of(body: str) -> str:
+    """The identity of a failed tool answer, for the same-error count."""
+    return _error_parts(body)[0]
+
+
+def _mcp_parts(tool_name: str) -> tuple[str, str] | None:
+    """(server, tool) of an MCP function name, both as ``safe_token`` wrote them; no store lookup."""
+    if not tool_name.startswith(_MCP_PREFIX):
+        return None
+    rest = tool_name[len(_MCP_PREFIX) :]
+    if "__" not in rest:
+        return None
+    server, tool = rest.split("__", 1)
+    return server, tool
+
+
+def _tool_label(tool_name: str) -> str:
+    parts = _mcp_parts(tool_name)
+    return parts[1] if parts else tool_name
+
+
+def _agent_has_tool(compiled: Any, agent_id: str, tool_name: str) -> bool:
+    """A tool node wired to the agent offers this tool: the same MCP server, or the same kind."""
+    from app.run.graph_models import is_mcp_node
+
+    parts = _mcp_parts(tool_name)
+    for edge in compiled.doc.edges:
+        if edge.target != agent_id or edge.target_handle != "tool":
+            continue
+        node = compiled.by_id.get(edge.source)
+        if node is None:
+            continue
+        if parts is not None:
+            if is_mcp_node(node) and safe_token(str(node.data.get("mcpServerId") or "")) == parts[0]:
+                return True
+        elif str(node.data.get("kind") or "") == tool_name:
+            return True
+    return False
+
+
+def _lacking_tools(compiled: Any, agent_id: str, withdrawn: set[str]) -> list[str]:
+    """Withdrawn tools of this decision the agent does not have either; empty when it has one."""
+    if not withdrawn or any(_agent_has_tool(compiled, agent_id, name) for name in withdrawn):
+        return []
+    return sorted(_tool_label(name) for name in withdrawn)
 _SKIP_AFTER_FAILURES = "Not run: five tool calls failed in a row. Think first."
 
 _TOOL_THINK_NOTE = (
-    "Five tool calls failed in a row. Think, then decide with one JSON object or a working tool call. "
+    "Five tool calls failed in a row. Think, then {decide}, or make a working tool call. "
     "Do not repeat the same failed call."
 )
 
@@ -192,6 +284,7 @@ def _orchestrator_action(
     answered: set[tuple[str, str]] = set()
     repeats: dict[str, int] = {}
     announced = False
+    guarded = False
     repairs = 0
     model_retries = 0
     offered = list(tools)
@@ -450,7 +543,11 @@ def _orchestrator_action(
                                 node_id=orch.node_id,
                                 payload={"name": name, "error": "tool.repeated"},
                             )
-                            notes.append(_REPEAT_WITHDRAWN_NOTE.format(name=name, count=repeats[name]))
+                            notes.append(
+                                _REPEAT_WITHDRAWN_NOTE.format(
+                                    name=name, count=repeats[name], decide=_decide(bool(offered))
+                                )
+                            )
                         continue
                     if think_round:
                         # Five failed in a row: stop running calls, but answer every id (O5).
@@ -514,7 +611,7 @@ def _orchestrator_action(
                         # A maxCalls refusal is the network's choice, not a broken tool.
                         continue
                     tool_name = call.name or ""
-                    error = _error_of(body)
+                    error, error_label = _error_parts(body)
                     previous = fail_streak.get(tool_name)
                     count = previous[1] + 1 if previous and previous[0] == error else 1
                     fail_streak[tool_name] = (error, count)
@@ -530,7 +627,11 @@ def _orchestrator_action(
                             node_id=orch.node_id,
                             payload={"name": tool_name, "error": error},
                         )
-                        notes.append(_WITHDRAWN_NOTE.format(name=tool_name, count=count, error=error))
+                        notes.append(
+                            _WITHDRAWN_NOTE.format(
+                                name=tool_name, count=count, error=error_label, decide=_decide(bool(offered))
+                            )
+                        )
                     memory.orch_failed_tools += 1
                     if memory.orch_failed_tools < MAX_ORCHESTRATOR_FAILED_TOOLS:
                         continue
@@ -553,8 +654,9 @@ def _orchestrator_action(
                     think_round = True
                 if think_round:
                     # The note follows all tool answers; a user turn between them is invalid.
-                    memory.add_note(_TOOL_THINK_NOTE)
-                    messages.append(LlmMessage(role="user", content=_TOOL_THINK_NOTE))
+                    think_note = _TOOL_THINK_NOTE.format(decide=_decide(bool(offered)))
+                    memory.add_note(think_note)
+                    messages.append(LlmMessage(role="user", content=think_note))
                 for note in notes:
                     messages.append(LlmMessage(role="user", content=note))
                 if own_calls >= cap and offered:
@@ -678,6 +780,25 @@ def _orchestrator_action(
                         "source": "",
                     }
                     return _tag_tokens(action, result, out_final)
+                lacking = [] if guarded else _lacking_tools(compiled, agent_id, withdrawn)
+                if lacking:
+                    # Once per decision: the work that just failed goes to an agent that cannot
+                    # do it either. The model hears why; a second call goes through.
+                    guarded = True
+                    agent_name = next((name for node_id, name in names if node_id == agent_id), token)
+                    emit_log(
+                        "warn",
+                        "run.orchestrator.callGuarded",
+                        node_id=orch.node_id,
+                        payload={"agent": agent_name, "tools": ", ".join(lacking)},
+                    )
+                    messages.append(
+                        LlmMessage(
+                            role="user",
+                            content=_CALL_GUARD_NOTE.format(agent=agent_name, tools=", ".join(lacking)),
+                        )
+                    )
+                    continue
                 parsed["agent"] = agent_id
                 # O16: keep what the model wrote next to the resolved id for the log.
                 parsed["agentToken"] = token

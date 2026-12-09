@@ -2594,6 +2594,7 @@
         "toolWithdrawn": "Tool {{name}} is withdrawn for this step: the same error or the same call again and again ({{error}}).",
         "stepClose": "Limit of {{calls}} agent calls reached. The orchestrator sums up, then the run ends.",
         "toolRepeated": "Tool call {{name}} not run: the same call already ran in this step.",
+        "callGuarded": "Task to {{agent}} not sent: {{agent}} has no tool for {{tools}}, which failed here. The orchestrator decides again.",
         "decisionTool": "The orchestrator decided through the tool {{name}}."
       }
     },
