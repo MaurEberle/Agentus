@@ -20,6 +20,7 @@ import {
   type EmbeddingProvider,
 } from '@/modules/settings/model';
 import { SectionHeader } from '@/modules/settings/sections/SectionHeader';
+import { SECTION_WIDTH } from '@/modules/settings/sections/width';
 
 /** What this section edits; model choice and examples live elsewhere. */
 type Form = {
@@ -166,7 +167,7 @@ export function ArchitectSection() {
   const status = examples.data;
 
   return (
-    <div className="max-w-2xl space-y-6">
+    <div className={`${SECTION_WIDTH} space-y-6`}>
       <SectionHeader title={t('settings.nav.architect')} description={t('settings.architect.lead')} />
 
       <section className="space-y-3">

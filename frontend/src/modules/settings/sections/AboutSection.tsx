@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { notify } from '@/lib/notifications';
 import { openLogFolder, useAboutQuery, useStoresQuery } from '@/modules/settings/api';
 import { SectionHeader } from '@/modules/settings/sections/SectionHeader';
+import { SECTION_WIDTH } from '@/modules/settings/sections/width';
 
 export function AboutSection() {
   const { t } = useTranslation();
@@ -24,7 +25,7 @@ export function AboutSection() {
   }
 
   return (
-    <div className="max-w-xl space-y-4">
+    <div className={`${SECTION_WIDTH} space-y-4`}>
       <SectionHeader title={t('settings.nav.about')} description={t('settings.about.lead')} />
       <dl className="grid gap-3 text-sm">
         <div className="flex justify-between gap-4 border-b py-2">

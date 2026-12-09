@@ -241,7 +241,7 @@ export function McpSection() {
   }
 
   return (
-    <div className="max-w-4xl space-y-6">
+    <div className="space-y-6">
       <SectionHeader title={t('settings.nav.mcp')} description={t('settings.mcp.lead')} />
       <p className="text-sm text-muted-foreground">{t('settings.mcp.credentialsLead')}</p>
       <div className="flex justify-end">
@@ -251,7 +251,8 @@ export function McpSection() {
       </div>
       <div>
         <h2 className="mb-2 text-sm font-medium">{t('settings.mcp.recipes')}</h2>
-        <div className="grid gap-2 sm:grid-cols-2">
+        {/* As many columns as fit, at least one: the cards use the full width. */}
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-2">
           {recipes.map((recipe) => {
             const active = serversByRecipe.get(recipe.id);
             const soon = recipe.available === false;

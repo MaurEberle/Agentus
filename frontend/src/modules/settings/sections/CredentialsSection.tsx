@@ -48,6 +48,7 @@ import {
 } from '@/modules/settings/model';
 import { SectionHeader } from '@/modules/settings/sections/SectionHeader';
 import { DialogList } from '@/components/DialogList';
+import { SECTION_WIDTH } from '@/modules/settings/sections/width';
 
 function PairEditor({
   rows,
@@ -242,7 +243,7 @@ export function CredentialsSection() {
   const visible = items.filter((item) => credentialGroup(item.kind) === group);
 
   return (
-    <div className="max-w-3xl">
+    <div className={SECTION_WIDTH}>
       <SectionHeader title={t('settings.nav.credentials')} description={t('settings.credentials.lead')} />
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-1" role="tablist" aria-label={t('settings.credentials.groups')}>

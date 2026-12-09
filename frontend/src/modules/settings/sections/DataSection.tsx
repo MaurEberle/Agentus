@@ -36,6 +36,7 @@ import {
 import { SectionHeader } from '@/modules/settings/sections/SectionHeader';
 import { useSettingsDraft } from '@/modules/settings/store';
 import { useAppStore } from '@/store';
+import { SECTION_WIDTH } from '@/modules/settings/sections/width';
 
 const RETENTION_OPTIONS: Array<{ value: string; days: HistoryRetentionDays }> = [
   { value: '30', days: 30 },
@@ -121,7 +122,7 @@ export function DataSection() {
   );
 
   return (
-    <div className="max-w-2xl space-y-6">
+    <div className={`${SECTION_WIDTH} space-y-6`}>
       <SectionHeader title={t('settings.nav.data')} description={t('settings.data.lead')} />
       <div className="space-y-2">
         <Label>{t('settings.data.dir')}</Label>

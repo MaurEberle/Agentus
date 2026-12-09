@@ -54,6 +54,7 @@ import {
 import { SectionHeader } from '@/modules/settings/sections/SectionHeader';
 import { useSettingsDraft } from '@/modules/settings/store';
 import { usePing } from '@/modules/settings/usePing';
+import { SECTION_WIDTH } from '@/modules/settings/sections/width';
 
 function ModelField({
   id,
@@ -206,7 +207,7 @@ export function HelpChatSection() {
   }
 
   return (
-    <div className="max-w-2xl space-y-6">
+    <div className={`${SECTION_WIDTH} space-y-6`}>
       <SectionHeader title={t('settings.nav.help-chat')} description={t('settings.helpChat.lead')} />
       <div className="flex items-center gap-2">
         <Badge variant={configured ? 'default' : 'secondary'}>

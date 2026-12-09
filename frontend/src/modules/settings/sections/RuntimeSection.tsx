@@ -22,6 +22,7 @@ import { OllamaRuntimeCard } from '@/modules/settings/sections/OllamaRuntimeCard
 import { SectionHeader } from '@/modules/settings/sections/SectionHeader';
 import { useSettingsDraft } from '@/modules/settings/store';
 import { usePing } from '@/modules/settings/usePing';
+import { SECTION_WIDTH } from '@/modules/settings/sections/width';
 
 function ModelGroup({ title, items }: { title: string; items: RuntimeModel[] }) {
   const { t, i18n } = useTranslation();
@@ -82,7 +83,7 @@ export function RuntimeSection() {
   }
 
   return (
-    <div className="max-w-2xl space-y-6">
+    <div className={`${SECTION_WIDTH} space-y-6`}>
       <SectionHeader title={t('settings.nav.runtime')} description={t('settings.runtime.lead')} />
       <OllamaRuntimeCard />
       <div className="grid gap-4">

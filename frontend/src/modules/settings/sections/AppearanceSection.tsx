@@ -23,6 +23,7 @@ import {
 import { patchSettings } from '@/modules/settings/api';
 import { SectionHeader } from '@/modules/settings/sections/SectionHeader';
 import { useAppStore } from '@/store';
+import { SECTION_WIDTH } from '@/modules/settings/sections/width';
 
 function LanguageOptionLabel({ code }: { code: AppLanguage }) {
   const { t } = useTranslation();
@@ -43,7 +44,7 @@ export function AppearanceSection() {
   const setHelpChatFabVisible = useAppStore((state) => state.setHelpChatFabVisible);
 
   return (
-    <div className="max-w-xl">
+    <div className={SECTION_WIDTH}>
       <SectionHeader title={t('settings.nav.appearance')} description={t('settings.appearance.lead')} />
       <div className="space-y-6">
         <fieldset className="space-y-3">
