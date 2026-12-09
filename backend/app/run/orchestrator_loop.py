@@ -266,21 +266,20 @@ def _route(compiled: CompiledGraph, router_id: str, text: str) -> tuple[str | No
         return None, "default"
     return resolve_route(router, text)
 
-def _fail_step_limit(ctrl: RunController, node_id: str) -> str:
-    emit_log("error", "run.stepLimit", node_id=node_id)
-    ctrl.fail_message = "run.stepLimit"
+def _fail_orchestrator(ctrl: RunController, node_id: str, key: str, payload: dict[str, object] | None = None) -> str:
+    """End the run at the orchestrator: log ``key``, mark the node, and say "failed"."""
+    emit_log("error", key, node_id=node_id, payload=payload)
+    ctrl.fail_message = key
     ctrl.fail_class = "orchestrator"
     ctrl.last_error_node_id = node_id
-    turn_runtime._set_node(ctrl, node_id, "error", error="run.stepLimit")
+    turn_runtime._set_node(ctrl, node_id, "error", error=key)
     return "failed"
 
+def _fail_step_limit(ctrl: RunController, node_id: str) -> str:
+    return _fail_orchestrator(ctrl, node_id, "run.stepLimit")
+
 def _fail_think_limit(ctrl: RunController, node_id: str) -> str:
-    emit_log("error", "run.orchestrator.thinkLimit", node_id=node_id)
-    ctrl.fail_message = "run.orchestrator.thinkLimit"
-    ctrl.fail_class = "orchestrator"
-    ctrl.last_error_node_id = node_id
-    turn_runtime._set_node(ctrl, node_id, "error", error="run.orchestrator.thinkLimit")
-    return "failed"
+    return _fail_orchestrator(ctrl, node_id, "run.orchestrator.thinkLimit")
 
 def _fail_takeover(ctrl: RunController, node_id: str, memory: RunMemory, *, no_tool: bool = False) -> str:
     item = memory.takeover
@@ -288,33 +287,13 @@ def _fail_takeover(ctrl: RunController, node_id: str, memory: RunMemory, *, no_t
     task = item.task if item else ""
     misses = memory.misses.get(item.agent_id, 0) if item else 0
     key = "run.orchestrator.takeoverNoTool" if no_tool else "run.orchestrator.takeover"
-    emit_log(
-        "error",
-        key,
-        node_id=node_id,
-        payload={"agent": name, "misses": misses, "task": task[:300]},
-    )
-    ctrl.fail_message = key
-    ctrl.fail_class = "orchestrator"
-    ctrl.last_error_node_id = node_id
-    turn_runtime._set_node(ctrl, node_id, "error", error=key)
-    return "failed"
+    return _fail_orchestrator(ctrl, node_id, key, {"agent": name, "misses": misses, "task": task[:300]})
 
 def _fail_stuck(ctrl: RunController, node_id: str, decisions: int) -> str:
-    emit_log("error", "run.orchestrator.stuck", node_id=node_id, payload={"decisions": decisions})
-    ctrl.fail_message = "run.orchestrator.stuck"
-    ctrl.fail_class = "orchestrator"
-    ctrl.last_error_node_id = node_id
-    turn_runtime._set_node(ctrl, node_id, "error", error="run.orchestrator.stuck")
-    return "failed"
+    return _fail_orchestrator(ctrl, node_id, "run.orchestrator.stuck", {"decisions": decisions})
 
 def _fail_unreadable(ctrl: RunController, node_id: str) -> str:
-    ctrl.fail_message = "run.orchestrator.unreadable"
-    ctrl.fail_class = "orchestrator"
-    ctrl.last_error_node_id = node_id
-    emit_log("error", "run.orchestrator.unreadable", node_id=node_id)
-    turn_runtime._set_node(ctrl, node_id, "error", error="run.orchestrator.unreadable")
-    return "failed"
+    return _fail_orchestrator(ctrl, node_id, "run.orchestrator.unreadable")
 
 _TOOL_AS_TEXT_NOTE = (
     "A tool call written as text does not run. Call a tool with a native tool call; "
@@ -338,12 +317,7 @@ def _tool_request_note(verb: str, open_names: list[str]) -> str:
     return _NATIVE_TOOL_NOTE.format(verb=verb, tool=tool)
 
 def _fail_think_loop(ctrl: RunController, node_id: str, thinks: int) -> str:
-    emit_log("error", "run.orchestrator.thinkLoop", node_id=node_id, payload={"thinks": thinks})
-    ctrl.fail_message = "run.orchestrator.thinkLoop"
-    ctrl.fail_class = "orchestrator"
-    ctrl.last_error_node_id = node_id
-    turn_runtime._set_node(ctrl, node_id, "error", error="run.orchestrator.thinkLoop")
-    return "failed"
+    return _fail_orchestrator(ctrl, node_id, "run.orchestrator.thinkLoop", {"thinks": thinks})
 
 def _chain_roots(compiled: CompiledGraph) -> list[str]:
     """Agents no other node hands a message to. They start a chain without a chat input."""

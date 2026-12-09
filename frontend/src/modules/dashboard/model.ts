@@ -1,6 +1,5 @@
 import type { TFunction } from 'i18next';
 import type { DataLocation } from '@/modules/settings/model';
-import type { ServiceStatus } from '@/store/session';
 
 export type ValidationStatus = 'valid' | 'invalid' | 'unknown';
 
@@ -32,10 +31,6 @@ export type NetworkValidationError = {
   messageKey: string;
 };
 
-export type NetworkDetail = NetworkListItem & {
-  validationErrors?: NetworkValidationError[];
-};
-
 export type RunOutcome = 'running' | 'succeeded' | 'failed' | 'cancelled' | 'timeout';
 
 export type RunSummary = {
@@ -64,7 +59,6 @@ export type WeekStats = {
 };
 
 export const RECENT_NETWORK_LIMIT = 4;
-export const RECENT_RUN_LIMIT = 5;
 export const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 export function weekAgoIso(now = Date.now()): string {
@@ -105,24 +99,6 @@ export function formatDuration(ms: number, t: TFunction): string {
   const seconds = totalSec % 60;
   if (hours > 0) return t('dashboard.duration.hours', { hours, minutes });
   return t('dashboard.duration.minutes', { minutes, seconds });
-}
-
-export function serviceBadgeVariant(
-  status: ServiceStatus,
-): 'default' | 'secondary' | 'destructive' | 'outline' | 'warning' {
-  if (status === 'running') return 'default';
-  if (status === 'error') return 'destructive';
-  if (status === 'starting' || status === 'stopping') return 'warning';
-  return 'secondary';
-}
-
-export function outcomeBadgeVariant(
-  outcome: RunOutcome,
-): 'default' | 'secondary' | 'destructive' | 'outline' | 'warning' {
-  if (outcome === 'succeeded' || outcome === 'running') return 'default';
-  if (outcome === 'failed') return 'destructive';
-  if (outcome === 'timeout') return 'warning';
-  return 'secondary';
 }
 
 export function validationBadgeVariant(

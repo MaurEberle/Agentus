@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from app.db import init, reset
 from app.db.vault import reset_memory, use_memory
 from app.http.app import create_app
+from app.llm.hub import PullCheck
 
 
 @pytest.fixture
@@ -15,6 +16,8 @@ def api_env(tmp_path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.delenv("AGENTUS_NETWORK_DEV", raising=False)
     # Hermetic: enqueue asks Ollama whether the model exists (M19).
     monkeypatch.setattr("app.llm.downloads._installed_before", lambda model: False)
+    # Hermetic too: enqueue asks the Hugging Face registry about tag and file (2026-12-08).
+    monkeypatch.setattr("app.llm.downloads.pull_check", lambda model: PullCheck())
     reset()
     use_memory()
     reset_memory()

@@ -51,10 +51,6 @@ def db_path(store: StoreId) -> Path:
     return Path(bootstrap.data_dir) / getattr(bootstrap.stores, store)
 
 
-def store_state(store: StoreId) -> str:
-    return _states.get(store, "missing")
-
-
 def store_statuses() -> list[dict[str, Any]]:
     bootstrap = get_bootstrap()
     items: list[dict[str, Any]] = []

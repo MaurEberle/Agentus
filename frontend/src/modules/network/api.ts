@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { apiFetch, queryClient } from '@/api/client';
 import type { NetworkListItem } from '@/modules/dashboard/model';
 import type { AgentNetworkDocument, ToolCatalogGroup } from '@/modules/network/model/document';
-import { listCredentials, listRuntimeModels, useMcpServersQuery } from '@/modules/settings/api';
+import { listCredentials, useMcpServersQuery } from '@/modules/settings/api';
 
 export async function listNetworkSummaries(): Promise<{ items: NetworkListItem[] }> {
   return apiFetch<{ items: NetworkListItem[] }>('/networks');
@@ -89,24 +89,10 @@ export function useEditorNetworkQuery(id: string | undefined) {
   });
 }
 
-export function useToolCatalogQuery() {
-  return useQuery({
-    queryKey: ['tools', 'catalog'],
-    queryFn: listToolCatalog,
-  });
-}
-
 export function useEditorCredentialsQuery() {
   return useQuery({
     queryKey: ['credentials'],
     queryFn: listCredentials,
-  });
-}
-
-export function useEditorModelsQuery() {
-  return useQuery({
-    queryKey: ['runtime', 'models'],
-    queryFn: () => listRuntimeModels(),
   });
 }
 

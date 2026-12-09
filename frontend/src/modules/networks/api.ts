@@ -44,15 +44,6 @@ export async function renameNetwork(
   return item;
 }
 
-export async function addTags(ids: string[], tags: string[]): Promise<{ items: NetworkListItem[] }> {
-  const result = await apiFetch<{ items: NetworkListItem[] }>('/networks/tags', {
-    method: 'POST',
-    body: JSON.stringify({ ids, tags }),
-  });
-  await refreshLists();
-  return result;
-}
-
 export async function saveNetworkTags(
   items: NetworkListItem[],
   seed: string[],

@@ -80,7 +80,7 @@ def test_the_agent_gets_its_reasoning_back_and_notes_stay_at_the_tool_result(mon
     sizes = iter([3_000, 4_000, 1_500, 1_600])
     orch = {"n": 0}
 
-    def _execute(kind, *, config, args, secret=None):
+    def _execute(kind, *, config, args, secret=None, should_stop=None):
         from app.tools.models import ExecuteResult
 
         return ExecuteResult(ok=True, result={"path": ".", "entries": ["a.css"]})

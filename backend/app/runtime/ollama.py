@@ -23,6 +23,7 @@ from app.runtime.errors import (
 log = logging.getLogger("agentus.runtime")
 from app.runtime.models import OllamaModel, PingResult
 from app.runtime.urls import ollama_native_root, settings_roots
+from app.common.numbers import positive_int as _positive_layer
 
 
 _block_counts: dict[str, int] = {}
@@ -48,18 +49,8 @@ def _root(base_url: str | None) -> str:
     return settings_roots()[0]
 
 
-def _positive_layer(value: object) -> int | None:
-    if isinstance(value, bool) or value is None:
-        return None
-    if isinstance(value, int) and value > 0:
-        return value
-    if isinstance(value, float) and value > 0:
-        return int(value)
-    return None
-
-
-def parse_block_count(payload: object) -> int | None:
-    """Transformer layers: ``{architecture}.block_count``, never ``leading_dense_block_count``."""
+def _arch_count(payload: object, field: str) -> int | None:
+    """``{architecture}.{field}`` from ``/api/show``; else the largest ``x.{field}`` of one level."""
     if not isinstance(payload, dict):
         return None
     info = payload.get("model_info")
@@ -67,21 +58,24 @@ def parse_block_count(payload: object) -> int | None:
         return None
     arch = info.get("general.architecture")
     if isinstance(arch, str) and arch.strip():
-        exact = _positive_layer(info.get(f"{arch.strip()}.block_count"))
+        exact = _positive_layer(info.get(f"{arch.strip()}.{field}"))
         if exact:
             return exact
     best: int | None = None
+    suffix = f".{field}"
     for key, value in info.items():
         name = str(key)
-        if not name.endswith(".block_count"):
+        if not name.endswith(suffix) or "." in name[: -len(suffix)]:
             continue
-        stem = name[: -len(".block_count")]
-        if "." in stem:
-            continue
-        layer = _positive_layer(value)
-        if layer:
-            best = layer if best is None else max(best, layer)
+        count = _positive_layer(value)
+        if count:
+            best = count if best is None else max(best, count)
     return best
+
+
+def parse_block_count(payload: object) -> int | None:
+    """Transformer layers: ``{architecture}.block_count``, never ``leading_dense_block_count``."""
+    return _arch_count(payload, "block_count")
 
 
 def gpu_layers_for_percent(percent: int, block_count: int | None) -> int:
@@ -104,28 +98,7 @@ def clamp_gpu_layers(count: int, block_count: int | None) -> int:
 
 def _expert_count(payload: object) -> int | None:
     """``{architecture}.expert_count``. A count of 1 is not a mixture of experts."""
-    if not isinstance(payload, dict):
-        return None
-    info = payload.get("model_info")
-    if not isinstance(info, dict):
-        return None
-    arch = info.get("general.architecture")
-    if isinstance(arch, str) and arch.strip():
-        exact = _positive_layer(info.get(f"{arch.strip()}.expert_count"))
-        if exact:
-            return exact
-    best: int | None = None
-    for key, value in info.items():
-        name = str(key)
-        if not name.endswith(".expert_count"):
-            continue
-        stem = name[: -len(".expert_count")]
-        if "." in stem:
-            continue
-        count = _positive_layer(value)
-        if count:
-            best = count if best is None else max(best, count)
-    return best
+    return _arch_count(payload, "expert_count")
 
 
 def moe_omits_num_gpu(
@@ -263,6 +236,16 @@ def ensure_model_show(
     return True
 
 
+def forget_show(tag: str, *, base_url: str | None = None) -> None:
+    """Drop what /api/show said about ``tag``: a model registered anew under the same name."""
+    key = _cache_key(tag, base_url)
+    with _show_lock:
+        _show_payloads.pop(key, None)
+        _show_seen.discard(key)
+        _moe_flags.pop(key, None)
+        _block_counts.pop(key, None)
+
+
 def cached_show(tag: str, *, base_url: str | None = None) -> dict[str, Any] | None:
     """Last ``/api/show`` body for ``tag``, after ``ensure_model_show`` or a list."""
     payload = _show_payloads.get(_cache_key(tag, base_url))
@@ -357,7 +340,30 @@ def list_ollama_models(*, base_url: str | None = None) -> list[OllamaModel]:
         if pending:
             log.info("ollama /api/show not answered yet for %d of %d models", len(pending), len(out))
     # A model whose show is not read yet stays a normal model; cached_show() says it is unknown.
-    return [item.model_copy(update={"moe": _moe_flags.get(_cache_key(item.name, base_url), False)}) for item in out]
+    return [
+        item.model_copy(
+            update={
+                "moe": _moe_flags.get(_cache_key(item.name, base_url), False),
+                "parameter_size": _backbone_size(_show_payloads.get(_cache_key(item.name, base_url)))
+                or item.parameter_size,
+            }
+        )
+        for item in out
+    ]
+
+
+def _backbone_size(payload: dict[str, Any] | None) -> str | None:
+    """Without a Qwen4 n-gram table joined into the file, as Hugging Face counts the model."""
+    info = payload.get("model_info") if isinstance(payload, dict) else None
+    if not isinstance(info, dict) or not any(str(key).endswith(".ple.ngram_size") for key in info):
+        return None
+    from app.llm.ple import backbone_parameter_size
+
+    try:
+        return backbone_parameter_size(payload)
+    except Exception:
+        log.warning("could not read the n-gram table of a model", exc_info=True)
+        return None
 
 
 def tag_key(name: str) -> str:

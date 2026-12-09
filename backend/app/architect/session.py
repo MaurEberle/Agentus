@@ -304,10 +304,15 @@ def start(
         # A new chat on the same local model takes it over loaded; unloading would only reload it.
         same = previous.local and checked.local and previous.model == row.model
         stop(previous.session_id, reason="replaced", unload=not same)
-    row.state = "active"
-    row.updated_at = utc_now()
-    row.last_input_at = row.updated_at
-    store.save_session(row)
+    with session_lock(session_id):
+        # The checks above take up to a minute; edits made meanwhile stay.
+        fresh = require(session_id)
+        fresh.provider, fresh.model, fresh.credential_id = row.provider, row.model, row.credential_id
+        fresh.state = "active"
+        fresh.updated_at = utc_now()
+        fresh.last_input_at = fresh.updated_at
+        store.save_session(fresh)
+        row = fresh
     with _lock:
         _active = Active(
             session_id=row.id,
@@ -346,11 +351,12 @@ def stop(session_id: str | None = None, *, reason: str = "user", unload: bool = 
         else:
             _active = None
     if session_id is not None:
-        row = store.get_session(session_id)
-        if row is not None and row.state != "ended":
-            row.state = "ended"
-            row.updated_at = utc_now()
-            store.save_session(row)
+        with session_lock(session_id):
+            row = store.get_session(session_id)
+            if row is not None and row.state != "ended":
+                row.state = "ended"
+                row.updated_at = utc_now()
+                store.save_session(row, columns=("state", "updated_at"))
     if active is None:
         return
     active.abort.set()
@@ -373,6 +379,23 @@ def touch(session_id: str) -> None:
     with _lock:
         if _active is not None and _active.session_id == session_id:
             _active.last_input = time.monotonic()
+
+
+_row_locks: dict[str, threading.RLock] = {}
+_row_locks_guard = threading.Lock()
+
+
+def session_lock(session_id: str) -> threading.RLock:
+    """Held while a session row is read, changed and saved (analysis 2026-12-07, E2).
+
+    Without it two edits (brief and a prompt), or an edit and the start of a turn, read
+    the same row and the later save wiped the earlier change. Take it before ``_lock``.
+    """
+    with _row_locks_guard:
+        lock = _row_locks.get(session_id)
+        if lock is None:
+            lock = _row_locks[session_id] = threading.RLock()
+        return lock
 
 
 def set_generating(session_id: str, value: bool) -> threading.Event | None:

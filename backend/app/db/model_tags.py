@@ -34,10 +34,6 @@ def all_model_tags() -> dict[str, list[str]]:
     return found
 
 
-def tags_for(name: str) -> list[str]:
-    return all_model_tags().get(tag_key(name), [])
-
-
 def save_model_tags(name: str, tags: list[str]) -> list[str]:
     key = tag_key(name)
     cleaned = _clean(tags)

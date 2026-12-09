@@ -88,19 +88,49 @@ def fetch_manifest_digests(model: str) -> list[str]:
         return []
 
 
-def _referenced(manifests: Path) -> set[str]:
+def _referenced(base: Path) -> set[str]:
+    """Digests any manifest names. Ollama 0.40.21 keeps them in ``manifests-v2`` and still
+    reads the old ``manifests`` folder, so every ``manifests*`` folder counts (2026-12-08)."""
     found: set[str] = set()
-    if not manifests.is_dir():
+    if not base.is_dir():
         return found
-    for path in manifests.rglob("*"):
-        if not path.is_file():
+    for folder in base.iterdir():
+        if not folder.is_dir() or not folder.name.startswith("manifests"):
             continue
-        try:
-            text = path.read_text(encoding="utf-8", errors="ignore")
-        except OSError:
-            continue
-        found.update(_DIGEST_IN_TEXT.findall(text))
+        for path in folder.rglob("*"):
+            if not path.is_file():
+                continue
+            try:
+                text = path.read_text(encoding="utf-8", errors="ignore")
+            except OSError:
+                continue
+            found.update(_DIGEST_IN_TEXT.findall(text))
     return found
+
+
+def blob_path(digest: str, *, root: Path | None = None) -> Path:
+    """Where Ollama keeps the blob ``sha256:<hex>``."""
+    return (root or models_dir()) / "blobs" / digest.replace(":", "-")
+
+
+_BLOB_NAME = re.compile(r"sha256-[0-9a-f]{64}")
+
+
+def show_blob(show: object, root: Path | None = None) -> Path | None:
+    """The GGUF of a model, from the ``FROM`` line Ollama writes into /api/show's ``modelfile``."""
+    text = show.get("modelfile") if isinstance(show, dict) else None
+    for line in str(text or "").splitlines():
+        if line.startswith("FROM "):
+            name = line[5:].strip().replace(chr(92), "/").rsplit("/", 1)[-1]
+            if _BLOB_NAME.fullmatch(name):
+                path = blob_path(name.replace("-", ":", 1), root=root)
+                if path.is_file():
+                    return path
+    return None
+
+
+def is_referenced(digest: str, *, root: Path | None = None) -> bool:
+    return digest in _referenced(root or models_dir())
 
 
 def _unlink(path: Path) -> None:
@@ -120,7 +150,7 @@ def discard_blob_files(digests: list[str], *, root: Path | None = None) -> None:
     blobs = base / "blobs"
     if not blobs.is_dir():
         return
-    referenced = _referenced(base / "manifests")
+    referenced = _referenced(base)
     for digest in digests:
         if not _DIGEST.fullmatch(digest):
             continue

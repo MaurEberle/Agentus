@@ -187,7 +187,7 @@ export function ClosingDialog({
                     <li key={index} className="flex gap-1.5 text-warning">
                       <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
                       <span>
-                        {t(`architect.risk.${(risk.key ?? '').replace(/^risk\./, '')}`, { ref: risk.ref ?? '', defaultValue: risk.text })}
+                        {t(`architect.risk.${(risk.key ?? '').replace(/^risk\./, '')}`, { ...risk.params, ref: risk.ref ?? '', defaultValue: risk.text })}
                       </span>
                     </li>
                   ))}

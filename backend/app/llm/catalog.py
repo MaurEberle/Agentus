@@ -18,6 +18,7 @@ from app.runtime.ollama import (
     resident_index,
     tag_key,
 )
+from app.common.numbers import positive_int as _positive
 
 _LICENSE_CAP = 4000
 class InstalledModel(ApiModel):
@@ -52,6 +53,11 @@ class InstalledModel(ApiModel):
     # Ollama has not answered /api/show for it yet (a cold disk takes a while): capabilities,
     # kind and sizes are unknown, not absent. A later list has them.
     info_missing: bool = Field(default=False, alias="infoMissing")
+    # Qwen4 n-gram table (app.llm.ple): True when the file lacks the table the model looks up,
+    # so it does not start; with the table joined in, its weights. ``parameter_size`` then
+    # counts without it, as Hugging Face does.
+    needs_table: bool | None = Field(default=None, alias="needsTable")
+    table_parameters: int | None = Field(default=None, alias="tableParameters")
 
 
 class InstalledResponse(ApiModel):
@@ -103,16 +109,6 @@ def card_repo(name: str, payload: dict[str, Any] | None) -> str | None:
 def _text(value: object) -> str | None:
     if isinstance(value, str) and value.strip():
         return value.strip()
-    return None
-
-
-def _positive(value: object) -> int | None:
-    if isinstance(value, bool) or value is None:
-        return None
-    if isinstance(value, int) and value > 0:
-        return value
-    if isinstance(value, float) and value > 0:
-        return int(value)
     return None
 
 
@@ -228,6 +224,15 @@ def describe_show(name: str, payload: dict[str, Any] | None, *, moe: bool) -> di
     }
 
 
+def _table(payload: dict[str, Any] | None):
+    from app.llm.ple import local_table_state
+
+    try:
+        return local_table_state(payload)
+    except Exception:
+        return None
+
+
 def list_installed() -> InstalledResponse:
     try:
         models = list_ollama_models()
@@ -239,6 +244,9 @@ def list_installed() -> InstalledResponse:
     for model in models:
         payload = cached_show(model.name)
         shown = describe_show(model.name, payload, moe=model.moe)
+        table = _table(payload)
+        if table is not None and table.parameters:
+            shown["parameter_size"] = model.parameter_size or shown["parameter_size"]
         size, vram = resident.get(tag_key(model.name), (None, None))
         items.append(
             InstalledModel(
@@ -252,6 +260,8 @@ def list_installed() -> InstalledResponse:
                 vram_bytes=vram,
                 tags=stored.get(tag_key(model.name), []),
                 info_missing=payload is None,
+                needs_table=table.needs_table if table is not None else None,
+                table_parameters=table.parameters if table is not None else None,
                 **shown,
             )
         )

@@ -1,5 +1,4 @@
 import type { ServiceStatus } from '@/store/session';
-import type { LogLevel } from '@/modules/monitoring/model/types';
 
 export {
   fileStamp,
@@ -29,18 +28,10 @@ export function serviceBadgeVariant(
   return 'secondary';
 }
 
-export function logLevelRank(level: LogLevel): number {
-  if (level === 'debug') return 0;
-  if (level === 'info') return 1;
-  if (level === 'warn') return 2;
-  return 3;
-}
-
 export function meterTone(percent: number, alarm: boolean): 'off' | 'normal' | 'warn' | 'hot' {
   if (!alarm) return percent <= 0 ? 'off' : 'normal';
   if (percent >= 95) return 'hot';
   if (percent >= 85) return 'warn';
   return 'normal';
 }
-
 

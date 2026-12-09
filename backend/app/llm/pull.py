@@ -40,10 +40,21 @@ def pull_events(
     model: str,
     cancel: threading.Event | None = None,
     on_event: Callable[[dict[str, object]], None] | None = None,
+    errors: list[str] | None = None,
 ) -> str:
-    """Run one pull. Returns ``success``, ``cancelled``, or ``error``."""
+    """Run one pull. Returns ``success``, ``cancelled``, or ``error``.
+
+    ``errors`` receives Ollama's message of a failed pull; it was dropped before and a
+    download failed without a trace in any log (analysis 2026-12-08).
+    """
+
+    def note(text: object) -> None:
+        if errors is not None and str(text or "").strip():
+            errors.append(str(text).strip()[:500])
+
     name = (model or "").strip()
     if not valid_pull_model(name):
+        note("invalid model name")
         return "error"
     url = f"{_root()}/api/pull"
     done = threading.Event()
@@ -52,6 +63,7 @@ def pull_events(
         with client(unbounded_read=True) as http:
             with http.stream("POST", url, json={"model": name, "stream": True}) as response:
                 if response.status_code >= 400:
+                    note(f"HTTP {response.status_code}: {response.read().decode('utf-8', 'replace')}")
                     return "error"
                 last = [time.monotonic()]
                 threading.Thread(
@@ -74,6 +86,7 @@ def pull_events(
                     if not isinstance(payload, dict):
                         continue
                     if payload.get("error"):
+                        note(payload.get("error"))
                         return "error"
                     status = str(payload.get("status") or "")
                     event: dict[str, object] = {"status": status or "pulling"}
@@ -93,10 +106,14 @@ def pull_events(
                 if cancel is not None and cancel.is_set():
                     return "cancelled"
                 # M19: a stream that ends without "success" did not finish the pull.
-                return "success" if saw_success and not state.get("stalled") else "error"
-    except Exception:
+                if saw_success and not state.get("stalled"):
+                    return "success"
+                note("stalled" if state.get("stalled") else "stream ended without success")
+                return "error"
+    except Exception as exc:
         if cancel is not None and cancel.is_set():
             return "cancelled"
+        note(f"{type(exc).__name__}: {exc}")
         return "error"
     finally:
         done.set()

@@ -47,7 +47,7 @@ def _calls(*items: tuple[str, str], content: str | None = None) -> CompletionRes
 def _record_execute(monkeypatch) -> list[dict]:
     executed: list[dict] = []
 
-    def _execute(kind, *, config, args, secret=None):
+    def _execute(kind, *, config, args, secret=None, should_stop=None):
         del config, secret
         executed.append({"kind": kind, **dict(args or {})})
         return ExecuteResult(ok=True, result={"path": str(args.get("path") or "."), "text": "x"})

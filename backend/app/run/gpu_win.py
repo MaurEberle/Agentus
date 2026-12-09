@@ -299,17 +299,6 @@ def _session_locked() -> _PdhSession | None:
     return _session
 
 
-def close_sampler() -> None:
-    global _session
-    with _lock:
-        if _session is not None:
-            try:
-                _session.close()
-            except Exception:
-                pass
-            _session = None
-
-
 def sample_gpus() -> list[dict[str, Any]]:
     """Return ResourceGpu-shaped dicts (snake_case) for the host adapters."""
     try:

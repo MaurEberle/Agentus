@@ -35,7 +35,7 @@ def _ok(text: str) -> CompletionResult:
 def _record_execute(monkeypatch) -> list[dict]:
     executed: list[dict] = []
 
-    def _execute(kind, *, config, args, secret=None):
+    def _execute(kind, *, config, args, secret=None, should_stop=None):
         del config, secret
         executed.append({"kind": kind, **dict(args or {})})
         return ExecuteResult(ok=True, result={"path": args.get("path") or ".", "entries": [], "bytes": 1})

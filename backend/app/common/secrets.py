@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 import re
 import threading
-from typing import Any
+from collections.abc import Callable
 
 _BEARER_RE = re.compile(r"(?i)\b(Bearer)\s+\S+")
 # A real token after ``Bearer``: long, opaque, with letters and digits.
@@ -150,46 +150,32 @@ def mask_content(value: str) -> str:
     return _mask_key_formats(masked)
 
 
-def mask_obj(value: object, *, _depth: int = 0) -> object:
-    """Recursively mask dict/list/tuple/str. Secret keys become ``\"***\"``."""
-    if _depth >= _MAX_DEPTH:
+def _mask_walk(value: object, mask: Callable[[str], str], max_depth: int, depth: int) -> object:
+    """Mask the strings of dict/list/tuple with ``mask``; secret keys become ``\"***\"``."""
+    if depth >= max_depth:
         return "***"
     if isinstance(value, str):
-        return mask_text(value)
+        return mask(value)
     if isinstance(value, dict):
-        out: dict[Any, object] = {}
-        for key, nested in value.items():
-            if _is_secret_key(key):
-                out[key] = "***"
-            else:
-                out[key] = mask_obj(nested, _depth=_depth + 1)
-        return out
+        return {
+            key: "***" if _is_secret_key(key) else _mask_walk(nested, mask, max_depth, depth + 1)
+            for key, nested in value.items()
+        }
     if isinstance(value, list):
-        return [mask_obj(item, _depth=_depth + 1) for item in value]
+        return [_mask_walk(item, mask, max_depth, depth + 1) for item in value]
     if isinstance(value, tuple):
-        return tuple(mask_obj(item, _depth=_depth + 1) for item in value)
+        return tuple(_mask_walk(item, mask, max_depth, depth + 1) for item in value)
     return value
+
+
+def mask_obj(value: object, *, _depth: int = 0) -> object:
+    """Recursively mask dict/list/tuple/str. Secret keys become ``\"***\"``."""
+    return _mask_walk(value, mask_text, _MAX_DEPTH, _depth)
 
 
 def mask_content_obj(value: object, *, _depth: int = 0) -> object:
     """``mask_obj`` with the narrow string mask. Secret keys still become ``\"***\"``."""
-    if _depth >= _CONTENT_MAX_DEPTH:
-        return "***"
-    if isinstance(value, str):
-        return mask_content(value)
-    if isinstance(value, dict):
-        out: dict[Any, object] = {}
-        for key, nested in value.items():
-            if _is_secret_key(key):
-                out[key] = "***"
-            else:
-                out[key] = mask_content_obj(nested, _depth=_depth + 1)
-        return out
-    if isinstance(value, list):
-        return [mask_content_obj(item, _depth=_depth + 1) for item in value]
-    if isinstance(value, tuple):
-        return tuple(mask_content_obj(item, _depth=_depth + 1) for item in value)
-    return value
+    return _mask_walk(value, mask_content, _CONTENT_MAX_DEPTH, _depth)
 
 
 def _is_secret_key(key: object) -> bool:

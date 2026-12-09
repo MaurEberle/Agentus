@@ -21,6 +21,7 @@ import { isEmbeddingModelName, type RuntimeModel } from '@/modules/settings/mode
 import { OllamaRuntimeCard } from '@/modules/settings/sections/OllamaRuntimeCard';
 import { SectionHeader } from '@/modules/settings/sections/SectionHeader';
 import { useSettingsDraft } from '@/modules/settings/store';
+import { usePing } from '@/modules/settings/usePing';
 
 function ModelGroup({ title, items }: { title: string; items: RuntimeModel[] }) {
   const { t, i18n } = useTranslation();
@@ -61,8 +62,7 @@ export function RuntimeSection() {
   const setRuntime = useSettingsDraft((state) => state.setRuntime);
   const syncRuntime = useSettingsDraft((state) => state.syncRuntime);
   const dirty = useSettingsDraft((state) => state.runtimeDirty(settings));
-  const [pingStatus, setPingStatus] = useState<'unknown' | 'ok' | 'error'>('unknown');
-  const [pinging, setPinging] = useState(false);
+  const { pingStatus, pinging, runPing } = usePing(pingRuntime, 'settings.runtime.pingOk', 'settings.runtime.pingFail');
   const [saving, setSaving] = useState(false);
 
   async function save() {
@@ -78,23 +78,6 @@ export function RuntimeSection() {
       notify({ titleKey: 'settings.notify.saveError', variant: 'error' });
     } finally {
       setSaving(false);
-    }
-  }
-
-  async function runPing() {
-    setPinging(true);
-    try {
-      const result = await pingRuntime();
-      setPingStatus(result.ok ? 'ok' : 'error');
-      notify({
-        titleKey: result.messageKey ?? (result.ok ? 'settings.runtime.pingOk' : 'settings.runtime.pingFail'),
-        variant: result.ok ? 'success' : 'error',
-      });
-    } catch {
-      setPingStatus('error');
-      notify({ titleKey: 'settings.runtime.pingFail', variant: 'error' });
-    } finally {
-      setPinging(false);
     }
   }
 

@@ -41,11 +41,12 @@ def _notify_progress(done: int, total: int) -> None:
         hook(done, total)
 
 
-def embed(req: EmbedRequest) -> EmbedResult:
+def embed(req: EmbedRequest, *, should_stop: Callable[[], bool] | None = None) -> EmbedResult:
+    """``should_stop`` is asked before each batch; when it says yes, run.cancelled is raised."""
     if not req.texts:
         return EmbedResult(vectors=[], dimension=0, model=req.model)
     try:
-        return _embed_batched(req)
+        return _embed_batched(req, should_stop=should_stop)
     except RuntimeApiError as exc:
         # Ollama only passes --embedding when the GGUF has pooling_type.
         # Qwen-VL embedding models still embed if llama-server is started that way.
@@ -60,7 +61,12 @@ def embed(req: EmbedRequest) -> EmbedResult:
         raise
 
 
-def _embed_batched(req: EmbedRequest, *, batch_size: int | None = None) -> EmbedResult:
+def _embed_batched(
+    req: EmbedRequest,
+    *,
+    batch_size: int | None = None,
+    should_stop: Callable[[], bool] | None = None,
+) -> EmbedResult:
     size = batch_size or _BATCH
     total = len(req.texts)
     if total <= size:
@@ -70,6 +76,8 @@ def _embed_batched(req: EmbedRequest, *, batch_size: int | None = None) -> Embed
     vectors: list[list[float]] = []
     dimension = 0
     for start in range(0, total, size):
+        if should_stop is not None and should_stop():
+            raise RuntimeApiError("run.cancelled")
         batch = req.texts[start : start + size]
         part = _embed_once(req.model_copy(update={"texts": batch}))
         if vectors and part.dimension != dimension:

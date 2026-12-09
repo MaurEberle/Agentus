@@ -85,7 +85,7 @@ def test_a_closing_turn_without_summary_still_ends(monkeypatch, api_env) -> None
 def test_tool_markup_as_text_never_reaches_the_chat(monkeypatch, api_env) -> None:
     executed: list[str] = []
 
-    def _execute(kind, *, config, args, secret=None):
+    def _execute(kind, *, config, args, secret=None, should_stop=None):
         executed.append(str(args.get("path")))
         return ExecuteResult(ok=True, result={"path": str(args.get("path")), "text": "x"})
 

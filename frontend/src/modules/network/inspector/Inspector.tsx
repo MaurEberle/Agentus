@@ -31,6 +31,7 @@ import {
   type ValidationIssue,
 } from '@/modules/network/model/document';
 import { NumberField } from '@/modules/network/inspector/NumberField';
+import { terminalRisk } from '@/modules/network/model/terminalRisk';
 import { PromptPickDialog } from '@/modules/network/inspector/PromptPickDialog';
 import {
   AGENT_MISS_RANGE,
@@ -1492,7 +1493,7 @@ function McpFields({ node, readOnly }: { node: GraphNode; readOnly: boolean }) {
   const serverId = String(node.data.mcpServerId ?? '');
   const selected = enabledServers.find((item) => item.id === serverId);
   const recipe = recipes.data?.items.find((item) => item.id === selected?.recipeId);
-  const [pickingRoot, setPickingRoot] = useState(false);
+  const { picking: pickingRoot, pick: pickMcpRoot } = useFolderPick(node.id, 'rootPath', 'network.validation.mcpRoot');
   const selectedNames = Array.isArray(node.data.mcpToolNames)
     ? (node.data.mcpToolNames as string[])
     : undefined;
@@ -1525,25 +1526,6 @@ function McpFields({ node, readOnly }: { node: GraphNode; readOnly: boolean }) {
     editorUpdateNodeData(node.id, {
       mcpToolNames: next.length === 0 || next.length === toolNames.length ? undefined : next,
     });
-  }
-
-  function applyMcpRoot(path: string) {
-    const trimmed = path.trim();
-    if (!trimmed) return;
-    editorUpdateNodeData(node.id, { rootPath: trimmed });
-    if (isForbiddenDataRoot(trimmed)) {
-      notify({ titleKey: 'network.validation.mcpRoot', variant: 'error' });
-    }
-  }
-
-  async function pickMcpRoot() {
-    setPickingRoot(true);
-    try {
-      const path = await pickFolderPath();
-      if (path) applyMcpRoot(path);
-    } finally {
-      setPickingRoot(false);
-    }
   }
 
   return (
@@ -1767,28 +1749,9 @@ function WebSearchFields({
 
 function FileAccessFields({ node, readOnly }: { node: GraphNode; readOnly: boolean }) {
   const { t } = useTranslation();
-  const [picking, setPicking] = useState(false);
+  const { picking, pick } = useFolderPick(node.id, 'rootPath', 'network.validation.fileAccessRoot');
   const stored = Array.isArray(node.data.fileActions) ? node.data.fileActions.map(String) : null;
   const selected = new Set(stored ?? FILE_ACTIONS);
-
-  function applyPath(path: string) {
-    const trimmed = path.trim();
-    if (!trimmed) return;
-    editorUpdateNodeData(node.id, { rootPath: trimmed });
-    if (isForbiddenDataRoot(trimmed)) {
-      notify({ titleKey: 'network.validation.fileAccessRoot', variant: 'error' });
-    }
-  }
-
-  async function pick() {
-    setPicking(true);
-    try {
-      const path = await pickFolderPath();
-      if (path) applyPath(path);
-    } finally {
-      setPicking(false);
-    }
-  }
 
   return (
     <>
@@ -1838,26 +1801,7 @@ function FileAccessFields({ node, readOnly }: { node: GraphNode; readOnly: boole
 
 function ZipFields({ node, readOnly }: { node: GraphNode; readOnly: boolean }) {
   const { t } = useTranslation();
-  const [picking, setPicking] = useState(false);
-
-  function applyPath(path: string) {
-    const trimmed = path.trim();
-    if (!trimmed) return;
-    editorUpdateNodeData(node.id, { rootPath: trimmed });
-    if (isForbiddenDataRoot(trimmed)) {
-      notify({ titleKey: 'network.validation.zipRoot', variant: 'error' });
-    }
-  }
-
-  async function pick() {
-    setPicking(true);
-    try {
-      const path = await pickFolderPath();
-      if (path) applyPath(path);
-    } finally {
-      setPicking(false);
-    }
-  }
+  const { picking, pick } = useFolderPick(node.id, 'rootPath', 'network.validation.zipRoot');
 
   return (
     <>
@@ -1882,35 +1826,34 @@ function ZipFields({ node, readOnly }: { node: GraphNode; readOnly: boolean }) {
   );
 }
 
+/** The folder button of a node field: the system dialog, then the path into the node; warns about the app's data folder. */
+function useFolderPick(nodeId: string, field: 'rootPath' | 'sourcePath', forbiddenKey: string) {
+  const [picking, setPicking] = useState(false);
+  async function pick() {
+    setPicking(true);
+    try {
+      const path = (await pickFolderPath())?.trim();
+      if (!path) return;
+      editorUpdateNodeData(nodeId, { [field]: path });
+      if (isForbiddenDataRoot(path)) notify({ titleKey: forbiddenKey, variant: 'error' });
+    } finally {
+      setPicking(false);
+    }
+  }
+  return { picking, pick };
+}
+
 const TERMINAL_CHOICES = ['git', 'python', 'py', 'dotnet', 'node', 'npm', 'pnpm', 'cargo', 'go'] as const;
 const TERMINAL_DEFAULT = ['git'];
 
 function TerminalFields({ node, readOnly }: { node: GraphNode; readOnly: boolean }) {
   const { t } = useTranslation();
-  const [picking, setPicking] = useState(false);
+  const { picking, pick } = useFolderPick(node.id, 'rootPath', 'network.validation.terminalRoot');
   const [extra, setExtra] = useState('');
   const unrestricted = String(node.data.terminalMode ?? 'restricted') === 'unrestricted';
   const stored = Array.isArray(node.data.terminalPrograms) ? node.data.terminalPrograms.map(String) : null;
   const selected = stored ?? TERMINAL_DEFAULT;
-
-  function applyPath(path: string) {
-    const trimmed = path.trim();
-    if (!trimmed) return;
-    editorUpdateNodeData(node.id, { rootPath: trimmed });
-    if (isForbiddenDataRoot(trimmed)) {
-      notify({ titleKey: 'network.validation.terminalRoot', variant: 'error' });
-    }
-  }
-
-  async function pick() {
-    setPicking(true);
-    try {
-      const path = await pickFolderPath();
-      if (path) applyPath(path);
-    } finally {
-      setPicking(false);
-    }
-  }
+  const risk = terminalRisk(unrestricted, selected);
 
   function setPrograms(next: string[]) {
     editorUpdateNodeData(node.id, { terminalPrograms: next });
@@ -2013,6 +1956,13 @@ function TerminalFields({ node, readOnly }: { node: GraphNode; readOnly: boolean
               {t('network.inspector.tool.terminalProgramAdd')}
             </Button>
           </div>
+          {risk.kind ? (
+            <p className="text-xs text-warning" role="note">
+              {t(risk.kind === 'shell' ? 'network.inspector.tool.terminalShellRisk' : 'network.inspector.tool.terminalCodeRisk', {
+                programs: risk.programs.join(', '),
+              })}
+            </p>
+          ) : null}
         </div>
       )}
     </>
@@ -2024,7 +1974,7 @@ function KnowledgeFields({ node, readOnly }: { node: GraphNode; readOnly: boolea
   const document = useNetworkEditor((state) => state.document);
   const credentials = useEditorCredentialsQuery();
   const [reindexing, setReindexing] = useState(false);
-  const [picking, setPicking] = useState(false);
+  const { picking, pick } = useFolderPick(node.id, 'sourcePath', 'network.validation.knowledgeRoot');
   const embedProvider = (String(node.data.embeddingProvider ?? 'ollama') || 'ollama') as EmbeddingProvider;
   const embedModel = String(node.data.embeddingModel ?? '');
   const embedCredentialId = String(node.data.embeddingCredentialId ?? '') || undefined;
@@ -2067,25 +2017,6 @@ function KnowledgeFields({ node, readOnly }: { node: GraphNode; readOnly: boolea
     if (embedModel || embedOptions.length === 0) return;
     editorNormalizeNodeData(node.id, { embeddingModel: embedOptions[0] });
   }, [embedLoading, embedLocked, embedModel, embedOptions, node.id, readOnly]);
-
-  function applyPath(path: string) {
-    const trimmed = path.trim();
-    if (!trimmed) return;
-    editorUpdateNodeData(node.id, { sourcePath: trimmed });
-    if (isForbiddenDataRoot(trimmed)) {
-      notify({ titleKey: 'network.validation.knowledgeRoot', variant: 'error' });
-    }
-  }
-
-  async function pick() {
-    setPicking(true);
-    try {
-      const path = await pickFolderPath();
-      if (path) applyPath(path);
-    } finally {
-      setPicking(false);
-    }
-  }
 
   async function reindex() {
     if (!document.id) return;

@@ -53,6 +53,7 @@ import {
 } from '@/modules/settings/model';
 import { SectionHeader } from '@/modules/settings/sections/SectionHeader';
 import { useSettingsDraft } from '@/modules/settings/store';
+import { usePing } from '@/modules/settings/usePing';
 
 function ModelField({
   id,
@@ -124,9 +125,8 @@ export function HelpChatSection() {
     enabled: embeddingNeedsCredential(help?.embeddingProvider ?? '') && Boolean(help?.embeddingCredentialId),
   });
   const dirty = useSettingsDraft((state) => state.helpDirty(settings));
-  const [pingStatus, setPingStatus] = useState<'unknown' | 'ok' | 'error'>('unknown');
+  const { pingStatus, pinging, runPing } = usePing(pingHelpChat, 'settings.helpChat.pingOk', 'settings.helpChat.pingFail');
   const [saving, setSaving] = useState(false);
-  const [pinging, setPinging] = useState(false);
   const reindexing = useHelpReindexRunning();
   const reindexProgress = useHelpReindexProgress();
   const [confirmClear, setConfirmClear] = useState(false);
@@ -203,23 +203,6 @@ export function HelpChatSection() {
       notify({ titleKey: 'settings.notify.saveError', variant: 'error' });
       return Promise.reject();
     });
-  }
-
-  async function runPing() {
-    setPinging(true);
-    try {
-      const result = await pingHelpChat();
-      setPingStatus(result.ok ? 'ok' : 'error');
-      notify({
-        titleKey: result.messageKey ?? (result.ok ? 'settings.helpChat.pingOk' : 'settings.helpChat.pingFail'),
-        variant: result.ok ? 'success' : 'error',
-      });
-    } catch {
-      setPingStatus('error');
-      notify({ titleKey: 'settings.helpChat.pingFail', variant: 'error' });
-    } finally {
-      setPinging(false);
-    }
   }
 
   return (

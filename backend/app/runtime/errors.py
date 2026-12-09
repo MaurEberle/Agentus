@@ -119,6 +119,35 @@ def raise_transport(exc: BaseException) -> None:
     raise RuntimeTransportError(transport_error_key(exc)) from exc
 
 
+# What llama-server says when a model cannot load (analysis 2026-12-08). Both were shown
+# as "response incomplete or refused" and the run tried the load a second time.
+_LOAD_ERRORS = (
+    # The runtime is older than the model: update Ollama.
+    ("unknown pre-tokenizer type", "runtime.modelNeedsNewerRuntime"),
+    ("unknown model architecture", "runtime.modelNeedsNewerRuntime"),
+    # A Qwen4 build without its n-gram table, which some repos ship as a file of their own:
+    # "check_tensor_dims: tensor 'per_layer_token_embd.weight' not found" (Fable-5, 2026-12-08).
+    ("'per_layer_token_embd.weight'", "runtime.modelNeedsTable"),
+    # The file lacks tensors, e.g. the second file of a Qwen4 build was not downloaded.
+    ("wrong number of tensors", "runtime.modelIncomplete"),
+    ("missing tensor", "runtime.modelIncomplete"),
+)
+_TENSOR_NOT_FOUND = re.compile(r"tensor '[^']+' not found")
+
+
+def load_error_key(detail: str | None) -> str | None:
+    """The message key for a model that does not load, from the runtime's error text."""
+    text = (detail or "").lower()
+    if not text:
+        return None
+    for needle, key in _LOAD_ERRORS:
+        if needle in text:
+            return key
+    if _TENSOR_NOT_FOUND.search(text):
+        return "runtime.modelIncomplete"
+    return None
+
+
 def raise_for_status(response: httpx.Response) -> None:
     if response.status_code == 200:
         return
@@ -128,7 +157,7 @@ def raise_for_status(response: httpx.Response) -> None:
     except Exception:
         detail = None
     raise RuntimeApiError(
-        map_http_status(response.status_code),
+        load_error_key(detail) or map_http_status(response.status_code),
         status=response.status_code,
         detail=detail,
         retry_after=retry_after_seconds(response.headers) if response.status_code == 429 else None,

@@ -5,13 +5,12 @@ import {
   Controls,
   ReactFlow,
   ReactFlowProvider,
-  useReactFlow,
   type Edge,
   type Node,
 } from '@xyflow/react';
 import { useTheme } from 'next-themes';
 import { useTranslation } from 'react-i18next';
-import { Button } from '@/components/ui/button';
+import { FitViewButton } from '@/modules/monitoring/graph/FitViewButton';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import { nodeDisplayName } from '@/modules/monitoring/model/graph';
@@ -26,16 +25,6 @@ import { asPortContext } from '@/modules/network/schema/ports';
 
 const nodeTypes = { status: StatusNode };
 
-function FitButton() {
-  const { t } = useTranslation();
-  const { fitView } = useReactFlow();
-  return (
-    <Button type="button" size="sm" variant="outline" className="absolute right-2 top-2 z-10" onClick={() => void fitView({ padding: 0.2 })}>
-      {t('monitoring.graph.fit')}
-    </Button>
-  );
-}
-
 function GraphInner({
   run,
   dimmed,
@@ -43,6 +32,7 @@ function GraphInner({
   run: RunSnapshot;
   dimmed?: boolean;
 }) {
+  const { t } = useTranslation();
   const { resolvedTheme } = useTheme();
   const selectedNodeId = useMonitoringStore((state) => state.selectedNodeId);
   const setSelectedNodeId = useMonitoringStore((state) => state.setSelectedNodeId);
@@ -121,7 +111,7 @@ function GraphInner({
 
   return (
     <div ref={paneRef} className={cn('absolute inset-0', dimmed && 'opacity-60')}>
-      <FitButton />
+      <FitViewButton label={t('monitoring.graph.fit')} />
       <ReactFlow
         className="monitoring-flow h-full w-full"
         nodes={nodes}

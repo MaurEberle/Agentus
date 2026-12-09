@@ -144,6 +144,21 @@ _DATA_RULE = (
 
 _SKIP_TASK_LIMIT = "Not run: tool limit for this task reached."
 
+def _agent_gives_up(
+    ctrl: RunController, agent_id: str, record: AgentRecord | None, key: str, payload: dict[str, int], anomaly: str
+) -> bool:
+    """True: orchestrator anomaly (break). False: fail the linear run with ``key``."""
+    emit_log("warn", key, node_id=agent_id, payload=payload)
+    if record is not None:
+        record.error = anomaly
+        return True
+    turn_runtime._set_node(ctrl, agent_id, "error", error=key)
+    ctrl.fail_message = key
+    ctrl.fail_class = "unknown"
+    ctrl.last_error_node_id = agent_id
+    return False
+
+
 def _agent_tool_failures_stop(
     ctrl: RunController,
     agent_id: str,
@@ -151,20 +166,10 @@ def _agent_tool_failures_stop(
     failed_tools: int,
 ) -> bool:
     """True: orchestrator anomaly (break). False: abort the linear turn."""
-    emit_log(
-        "warn",
-        "run.agent.toolFailures",
-        node_id=agent_id,
-        payload={"failed": failed_tools},
+    return _agent_gives_up(
+        ctrl, agent_id, record, "run.agent.toolFailures", {"failed": failed_tools}, "too many tool failures"
     )
-    if record is not None:
-        record.error = "too many tool failures"
-        return True
-    turn_runtime._set_node(ctrl, agent_id, "error", error="run.agent.toolFailures")
-    ctrl.fail_message = "run.agent.toolFailures"
-    ctrl.fail_class = "unknown"
-    ctrl.last_error_node_id = agent_id
-    return False
+
 
 def _agent_empty_stops_stop(
     ctrl: RunController,
@@ -173,20 +178,7 @@ def _agent_empty_stops_stop(
     stops: int,
 ) -> bool:
     """True: orchestrator anomaly (break). False: fail the linear run."""
-    emit_log(
-        "warn",
-        "run.agent.emptyStops",
-        node_id=agent_id,
-        payload={"stops": stops},
-    )
-    if record is not None:
-        record.error = "empty stops"
-        return True
-    turn_runtime._set_node(ctrl, agent_id, "error", error="run.agent.emptyStops")
-    ctrl.fail_message = "run.agent.emptyStops"
-    ctrl.fail_class = "unknown"
-    ctrl.last_error_node_id = agent_id
-    return False
+    return _agent_gives_up(ctrl, agent_id, record, "run.agent.emptyStops", {"stops": stops}, "empty stops")
 
 def _start_payload(
     compiled: CompiledGraph,

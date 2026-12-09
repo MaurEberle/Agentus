@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from typing import Any
 
 from app.common.secrets import mask_content_obj
@@ -22,7 +23,9 @@ def execute_first_party(
     config: dict[str, Any] | None = None,
     args: dict[str, Any] | None = None,
     secret: str | None = None,
+    should_stop: Callable[[], bool] | None = None,
 ) -> ExecuteResult:
+    """``should_stop``: the run's Stop; a terminal command is killed when it is set."""
     try:
         if kind == "http":
             result = run_http(config, args, secret)
@@ -35,7 +38,7 @@ def execute_first_party(
         elif kind == "file_access":
             result = run_file_access(config, args)
         elif kind == "terminal":
-            result = run_terminal(config, args)
+            result = run_terminal(config, args, should_stop=should_stop)
         elif kind == "zip":
             result = run_zip(config, args)
         else:

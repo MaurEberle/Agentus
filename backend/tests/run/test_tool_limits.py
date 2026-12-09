@@ -11,7 +11,7 @@ from tests.run.test_harness import _drive, _linear_file_doc, _orch_files_doc
 
 
 def _ok_execute(counter: dict):
-    def _execute(kind, *, config, args, secret=None):
+    def _execute(kind, *, config, args, secret=None, should_stop=None):
         del kind, config, secret
         counter["n"] += 1
         return ExecuteResult(ok=True, result={"path": args.get("path") or ".", "entries": []})

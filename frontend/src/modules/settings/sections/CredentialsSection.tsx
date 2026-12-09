@@ -47,6 +47,7 @@ import {
   type CredentialListItem,
 } from '@/modules/settings/model';
 import { SectionHeader } from '@/modules/settings/sections/SectionHeader';
+import { DialogList } from '@/components/DialogList';
 
 function PairEditor({
   rows,
@@ -435,11 +436,11 @@ export function CredentialsSection() {
           </DialogHeader>
           {pendingDelete?.inUse ? (
             <div className="space-y-2">
-              <ul className="list-disc space-y-1 pl-5 text-sm">
+              <DialogList>
                 {(pendingDelete.usedBy ?? []).map((label) => (
                   <li key={label}>{usageLabelText(label, t)}</li>
                 ))}
-              </ul>
+              </DialogList>
               {(pendingDelete.usedBy ?? []).some((label) => label.startsWith('mcp:')) ? (
                 <p className="text-sm text-muted-foreground">
                   {t('settings.credentials.inUseMcpHint')}{' '}

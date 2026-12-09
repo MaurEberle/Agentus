@@ -156,18 +156,6 @@ export type EndNodeData = {
   displayName?: string;
 };
 
-export type NodeDataMap = {
-  chat_input: ChatInputData;
-  orchestrator: OrchestratorNodeData;
-  llm: LlmNodeData;
-  agent: AgentNodeData;
-  tool: ToolNodeData;
-  mcp: McpNodeData;
-  knowledge: KnowledgeNodeData;
-  router: RouterNodeData;
-  end: EndNodeData;
-};
-
 export type GraphNode = {
   id: string;
   type: NodeType;

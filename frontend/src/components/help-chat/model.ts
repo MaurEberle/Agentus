@@ -32,13 +32,6 @@ export type HelpSendHandlers = {
   onError: (err: { messageKey?: string; message?: string }) => void;
 };
 
-export type HelpChatHandle = {
-  getStatus(): Promise<HelpChatStatus>;
-  setOnboardingSeen(): Promise<void>;
-  listMessages(): Promise<HelpMessage[]>;
-  send(text: string, handlers: HelpSendHandlers): { abort: () => void };
-};
-
 export const HELP_CHAT_MIN_WIDTH = 280;
 export const HELP_CHAT_MIN_HEIGHT = 320;
 /** Original panel `bottom-20` (70px). Extra FAB height is taken from panel height so the top edge stays put. */

@@ -70,6 +70,12 @@ export default {
           from: { height: 'var(--radix-accordion-content-height)' },
           to: { height: '0' },
         },
+        // Chat card while the run waits for the user; --attention is an HSL triple.
+        'chat-attention': {
+          '0%': { boxShadow: '0 0 0 0 hsl(var(--attention) / 0.5)' },
+          '70%': { boxShadow: '0 0 0 10px hsl(var(--attention) / 0)' },
+          '100%': { boxShadow: '0 0 0 0 hsl(var(--attention) / 0)' },
+        },
         'help-typing-dot': {
           '0%, 70%, 100%': {
             transform: 'translateY(0) scale(0.72)',
@@ -85,6 +91,7 @@ export default {
         'accordion-down': 'accordion-down 0.2s ease-out',
         'accordion-up': 'accordion-up 0.2s ease-out',
         'help-typing-dot': 'help-typing-dot 1.15s ease-in-out infinite',
+        'chat-attention': 'chat-attention 1.8s ease-out infinite',
       },
     },
   },

@@ -702,7 +702,7 @@ def test_orchestrator_calls_a_connected_tool_without_keeping_the_result(monkeypa
     prompts: list[str] = []
     seen_tools: list[object] = []
 
-    def _execute(kind, *, config, args, secret=None):
+    def _execute(kind, *, config, args, secret=None, should_stop=None):
         assert kind == "file_access"
         assert args.get("action") == "list"
         return ExecuteResult(ok=True, result={"path": ".", "entries": [raw_listing]})
@@ -834,7 +834,7 @@ def test_orchestrator_keeps_tool_rounds_then_calls_an_agent(monkeypatch, api_env
 
     executed = {"n": 0}
 
-    def _execute(kind, *, config, args, secret=None):
+    def _execute(kind, *, config, args, secret=None, should_stop=None):
         executed["n"] += 1
         return ExecuteResult(ok=True, result={"path": ".", "entries": ["x"]})
 
@@ -891,7 +891,7 @@ def test_orchestrator_runs_a_third_xml_tool_instead_of_chatting(monkeypatch, api
     executed: list[str] = []
     orch_n = {"n": 0}
 
-    def _execute(kind, *, config, args, secret=None):
+    def _execute(kind, *, config, args, secret=None, should_stop=None):
         del kind, config, secret
         executed.append(str(args.get("path") or ""))
         return ExecuteResult(ok=True, result={"path": args.get("path") or ".", "bytes": 1})
@@ -969,7 +969,7 @@ def test_orchestrator_starts_a_think_round_after_five_failed_tools(monkeypatch, 
 
     executed = {"n": 0}
 
-    def _execute(kind, *, config, args, secret=None):
+    def _execute(kind, *, config, args, secret=None, should_stop=None):
         del kind, config, args, secret
         executed["n"] += 1
         return ExecuteResult(ok=False, error_key=f"tools.test.e{executed['n']}", result="denied")
@@ -1025,7 +1025,7 @@ def test_orchestrator_stops_after_two_failed_think_rounds(monkeypatch, api_env) 
     monkeypatch.setattr("app.run.orchestrator_decide.MAX_ORCHESTRATOR_TOOL_CALLS", 100)
     executed = {"n": 0}
 
-    def _execute(kind, *, config, args, secret=None):
+    def _execute(kind, *, config, args, secret=None, should_stop=None):
         del kind, config, args, secret
         executed["n"] += 1
         return ExecuteResult(ok=False, error_key=f"tools.test.e{executed['n']}", result="denied")
@@ -1071,7 +1071,7 @@ def test_orchestrator_failed_tool_streak_resets_after_a_success(monkeypatch, api
 
     executed = {"n": 0}
 
-    def _execute(kind, *, config, args, secret=None):
+    def _execute(kind, *, config, args, secret=None, should_stop=None):
         del kind, config, secret
         executed["n"] += 1
         path = str((args or {}).get("path") or "")
@@ -1421,7 +1421,7 @@ def test_tool_and_knowledge_nodes_run_while_used(monkeypatch, api_env, tmp_path)
             seen_kn.append("kn")
         return []
 
-    def _execute(kind, *, config, args, secret=None):
+    def _execute(kind, *, config, args, secret=None, should_stop=None):
         del kind, config, args, secret
         snap = get_controller().snapshot
         assert snap is not None
@@ -1538,7 +1538,7 @@ def test_tool_agent_prose_is_nudged_then_calls(monkeypatch, api_env) -> None:
     executed = {"n": 0}
     agent_n = {"n": 0}
 
-    def _execute(kind, *, config, args, secret=None):
+    def _execute(kind, *, config, args, secret=None, should_stop=None):
         del kind, config, args, secret
         executed["n"] += 1
         return ExecuteResult(ok=True, result={"path": "a.txt", "bytes": 3})
@@ -1895,7 +1895,7 @@ def test_empty_tool_agent_result_is_an_anomaly(monkeypatch, api_env) -> None:
 
     agent_n = {"n": 0}
 
-    def _execute(kind, *, config, args, secret=None):
+    def _execute(kind, *, config, args, secret=None, should_stop=None):
         del kind, config, args, secret
         return ExecuteResult(ok=True, result={"path": ".", "entries": []})
 
@@ -1943,7 +1943,7 @@ def test_agent_keeps_going_after_many_successful_tools(monkeypatch, api_env) -> 
     executed = {"n": 0}
     agent_n = {"n": 0}
 
-    def _execute(kind, *, config, args, secret=None):
+    def _execute(kind, *, config, args, secret=None, should_stop=None):
         del kind, config, args, secret
         executed["n"] += 1
         return ExecuteResult(ok=True, result={"path": f"f{executed['n']}.txt", "bytes": 1})
@@ -1999,7 +1999,7 @@ def test_agent_stops_after_ten_failed_tools(monkeypatch, api_env) -> None:
     agent_n = {"n": 0}
     prompts: list[str] = []
 
-    def _execute(kind, *, config, args, secret=None):
+    def _execute(kind, *, config, args, secret=None, should_stop=None):
         del kind, config, args, secret
         executed["n"] += 1
         return ExecuteResult(ok=False, result="denied")
@@ -2075,7 +2075,7 @@ def test_failed_tool_streak_resets_after_a_success(monkeypatch, api_env) -> None
     executed = {"n": 0}
     agent_n = {"n": 0}
 
-    def _execute(kind, *, config, args, secret=None):
+    def _execute(kind, *, config, args, secret=None, should_stop=None):
         del kind, config, secret
         executed["n"] += 1
         path = str(args.get("path") or "")
@@ -2120,7 +2120,7 @@ def test_ten_failures_in_a_row_still_stop_after_a_success(monkeypatch, api_env) 
     executed = {"n": 0}
     agent_n = {"n": 0}
 
-    def _execute(kind, *, config, args, secret=None):
+    def _execute(kind, *, config, args, secret=None, should_stop=None):
         del kind, config, secret
         executed["n"] += 1
         path = str(args.get("path") or "")
@@ -2165,7 +2165,7 @@ def test_tool_agent_think_then_calls(monkeypatch, api_env) -> None:
     executed = {"n": 0}
     agent_n = {"n": 0}
 
-    def _execute(kind, *, config, args, secret=None):
+    def _execute(kind, *, config, args, secret=None, should_stop=None):
         del kind, config, args, secret
         executed["n"] += 1
         return ExecuteResult(ok=True, result={"path": "a.txt", "bytes": 3})
@@ -2243,7 +2243,7 @@ def test_agent_two_thinks_then_calls(monkeypatch, api_env) -> None:
             break
         return n
 
-    def _execute(kind, *, config, args, secret=None):
+    def _execute(kind, *, config, args, secret=None, should_stop=None):
         del kind, config, args, secret
         executed["n"] += 1
         return ExecuteResult(ok=True, result={"path": "a.txt", "bytes": 3})
@@ -2319,7 +2319,7 @@ def test_agent_think_from_reasoning_then_calls(monkeypatch, api_env) -> None:
     executed = {"n": 0}
     agent_n = {"n": 0}
 
-    def _execute(kind, *, config, args, secret=None):
+    def _execute(kind, *, config, args, secret=None, should_stop=None):
         del kind, config, args, secret
         executed["n"] += 1
         return ExecuteResult(ok=True, result={"path": "a.txt", "bytes": 3})
@@ -2489,7 +2489,7 @@ def test_linear_write_then_short_think_succeeds(monkeypatch, api_env) -> None:
 
     executed = {"n": 0}
 
-    def _execute(kind, *, config, args, secret=None):
+    def _execute(kind, *, config, args, secret=None, should_stop=None):
         del kind, config, secret
         executed["n"] += 1
         return ExecuteResult(ok=True, result={"path": args.get("path") or "tiger.txt", "bytes": 20})
@@ -2551,7 +2551,7 @@ def test_linear_empty_stop_after_write_continues(monkeypatch, api_env) -> None:
     saw_note = {"n": 0}
     wrote_second = {"n": 0}
 
-    def _execute(kind, *, config, args, secret=None):
+    def _execute(kind, *, config, args, secret=None, should_stop=None):
         del kind, config, secret
         executed["n"] += 1
         return ExecuteResult(ok=True, result={"path": args.get("path") or "a.txt", "bytes": 1})
@@ -2612,7 +2612,7 @@ def test_linear_five_empty_stops_fail_the_run(monkeypatch, api_env) -> None:
     executed = {"n": 0}
     agent_n = {"n": 0}
 
-    def _execute(kind, *, config, args, secret=None):
+    def _execute(kind, *, config, args, secret=None, should_stop=None):
         del kind, config, secret
         executed["n"] += 1
         return ExecuteResult(ok=True, result={"path": "tiger.txt", "bytes": 1})
@@ -2662,7 +2662,7 @@ def test_orchestrator_empty_stops_are_an_anomaly(monkeypatch, api_env) -> None:
     agent_n = {"n": 0}
     prompts: list[str] = []
 
-    def _execute(kind, *, config, args, secret=None):
+    def _execute(kind, *, config, args, secret=None, should_stop=None):
         del kind, config, args, secret
         return ExecuteResult(ok=True, result={"path": "a.txt", "bytes": 1})
 
@@ -2720,7 +2720,7 @@ def test_write_then_long_think_then_second_write(monkeypatch, api_env) -> None:
     executed = {"n": 0}
     agent_n = {"n": 0}
 
-    def _execute(kind, *, config, args, secret=None):
+    def _execute(kind, *, config, args, secret=None, should_stop=None):
         del kind, config, secret
         executed["n"] += 1
         return ExecuteResult(ok=True, result={"path": args.get("path") or "a.txt", "bytes": 3})
@@ -2853,7 +2853,7 @@ def test_linear_retries_truncated_tool_json_then_writes(monkeypatch, api_env) ->
     executed = {"n": 0}
     agent_n = {"n": 0}
 
-    def _execute(kind, *, config, args, secret=None):
+    def _execute(kind, *, config, args, secret=None, should_stop=None):
         del kind, config, secret
         executed["n"] += 1
         return ExecuteResult(ok=True, result={"path": args.get("path") or "a.txt", "bytes": 1})
@@ -2901,7 +2901,7 @@ def test_linear_truncated_tool_json_gives_up_after_three_then_writes(
     agent_n = {"n": 0}
     write_blob = {"text": ""}
 
-    def _execute(kind, *, config, args, secret=None):
+    def _execute(kind, *, config, args, secret=None, should_stop=None):
         del kind, config, secret
         executed["n"] += 1
         return ExecuteResult(ok=True, result={"path": args.get("path") or "a.txt", "bytes": 1})
@@ -2968,7 +2968,7 @@ def test_orchestrator_retries_truncated_tool_json(monkeypatch, api_env) -> None:
     executed = {"n": 0}
     agent_n = {"n": 0}
 
-    def _execute(kind, *, config, args, secret=None):
+    def _execute(kind, *, config, args, secret=None, should_stop=None):
         del kind, config, secret
         executed["n"] += 1
         return ExecuteResult(ok=True, result={"path": args.get("path") or "a.txt", "bytes": 1})
@@ -3041,7 +3041,7 @@ def test_successful_read_keeps_tool_required(monkeypatch, api_env) -> None:
     systems: list[str] = []
     executed: list[str] = []
 
-    def _execute(kind, *, config, args, secret=None):
+    def _execute(kind, *, config, args, secret=None, should_stop=None):
         del kind, config, secret
         executed.append(str(args.get("action") or ""))
         return ExecuteResult(ok=True, result={"path": args.get("path") or "a.txt", "content": "x", "bytes": 1})
@@ -3096,7 +3096,7 @@ def test_linear_truncated_completion_is_not_a_result(monkeypatch, api_env) -> No
     executed: list[str] = []
     n = {"n": 0}
 
-    def _execute(kind, *, config, args, secret=None):
+    def _execute(kind, *, config, args, secret=None, should_stop=None):
         del kind, config, secret
         executed.append(str(args.get("action") or ""))
         return ExecuteResult(ok=True, result={"path": args.get("path") or "a.txt", "bytes": 3})
@@ -3355,7 +3355,7 @@ def test_file_prep_keeps_a_long_plan(monkeypatch, api_env) -> None:
     plan = "ARCHITEKTUR-PLAN-" + ("x" * 400)
     agent_n = {"n": 0}
 
-    def _execute(kind, *, config, args, secret=None):
+    def _execute(kind, *, config, args, secret=None, should_stop=None):
         del kind, config, secret
         return ExecuteResult(ok=True, result={"path": args.get("path") or ".", "entries": []})
 
@@ -3407,7 +3407,7 @@ def test_tool_agent_think_json_is_nudged_then_calls(monkeypatch, api_env) -> Non
     executed = {"n": 0}
     agent_n = {"n": 0}
 
-    def _execute(kind, *, config, args, secret=None):
+    def _execute(kind, *, config, args, secret=None, should_stop=None):
         del kind, config, args, secret
         executed["n"] += 1
         return ExecuteResult(ok=True, result={"path": "a.txt", "bytes": 3})
@@ -3468,7 +3468,7 @@ def test_xml_tool_call_is_salvaged(monkeypatch, api_env) -> None:
     executed = {"n": 0}
     agent_n = {"n": 0}
 
-    def _execute(kind, *, config, args, secret=None):
+    def _execute(kind, *, config, args, secret=None, should_stop=None):
         del kind, config, secret
         executed["n"] += 1
         assert args.get("action") == "write"
@@ -3568,7 +3568,7 @@ def test_file_miss_limit_hands_the_task_to_the_orchestrator(monkeypatch, api_env
 
     executed = {"n": 0}
 
-    def _execute(kind, *, config, args, secret=None):
+    def _execute(kind, *, config, args, secret=None, should_stop=None):
         del kind, config, secret
         executed["n"] += 1
         return ExecuteResult(ok=True, result={"path": "a.txt", "bytes": 1})

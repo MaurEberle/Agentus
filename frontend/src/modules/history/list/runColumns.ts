@@ -1,3 +1,5 @@
+import { loadStored, saveStored } from '@/lib/localStore';
+
 export type RunColumnId = 'runId' | 'network' | 'started' | 'duration' | 'outcome' | 'models' | 'error';
 
 const STORAGE_KEY = 'agentus.history.runColumns';
@@ -81,23 +83,11 @@ export function normalizeRunColumns(raw: unknown): RunColumnLayout {
 }
 
 export function loadRunColumns(): RunColumnLayout {
-  if (typeof window === 'undefined') return normalizeRunColumns(null);
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return normalizeRunColumns(null);
-    return normalizeRunColumns(JSON.parse(raw) as unknown);
-  } catch {
-    return normalizeRunColumns(null);
-  }
+  return loadStored(STORAGE_KEY, normalizeRunColumns);
 }
 
 export function saveRunColumns(layout: RunColumnLayout): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(normalizeRunColumns(layout)));
-  } catch {
-    /* quota */
-  }
+  saveStored(STORAGE_KEY, normalizeRunColumns(layout));
 }
 
 export function columnMin(id: RunColumnId): number {

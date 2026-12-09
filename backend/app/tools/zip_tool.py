@@ -122,6 +122,9 @@ def _safe_name(name: str) -> str | None:
             continue
         if part == ".." or ":" in part or part in {".", ".."}:
             return None
+        # Hooks and config in .git make git run commands (see file_access_tool.touches_git_dir).
+        if part.rstrip(". ").lower() == ".git":
+            return None
         parts.append(part)
     if not parts:
         return None

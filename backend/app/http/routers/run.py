@@ -21,11 +21,6 @@ class ChatBody(ApiModel):
     previous_run_id: str | None = Field(default=None, alias="previousRunId")
 
 
-class StartResponse(ApiModel):
-    service_status: str = Field(alias="serviceStatus")
-    run_id: str | None = Field(default=None, alias="runId")
-
-
 @router.post("/run/start")
 def run_start() -> dict[str, Any]:
     return get_controller().start()

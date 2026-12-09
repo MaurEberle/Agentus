@@ -87,11 +87,6 @@ export function credentialMatchesSearchProvider(credentialKind: string, provider
   return credentialKind === (provider || 'brave');
 }
 
-export function credentialMatchesToolKind(credentialKind: string, toolKind: string): boolean {
-  if (toolKind === 'web_search') return credentialMatchesSearchProvider(credentialKind, 'brave');
-  return true;
-}
-
 export type CredentialListItem = {
   id: string;
   name: string;
@@ -284,26 +279,6 @@ export type UpsertMcpServerInput = {
   enabled?: boolean;
 };
 
-export const MCP_RECIPE_IDS = [
-  'github',
-  'azure',
-  'gitlab',
-  'git',
-  'playwright',
-  'postgres',
-  'context7',
-  'slack',
-  'notion',
-  'atlassian',
-  'linear',
-  'sentry',
-  'pdf',
-  'excel',
-  'powerpoint',
-  'word',
-  'office',
-] as const;
-
 export function parseSettingsSection(hash: string): SettingsSectionId {
   const raw = hash.replace(/^#/, '');
   const normalized = raw === 'chatbot' ? 'help-chat' : raw;
@@ -384,17 +359,5 @@ export function defaultHelpChat(): HelpChatSettings {
     webSearchEnabled: false,
     webSearchProvider: 'brave',
     fallbackModel: 'llama3.2:1b',
-  };
-}
-
-export function defaultSettings(): AppSettings {
-  return {
-    ollamaBaseUrl: 'http://127.0.0.1:11434',
-    helpChatFabVisible: true,
-    helpChat: defaultHelpChat(),
-    activeNetworkId: null,
-    historyRetentionDays: 90,
-    chatOnboardingSeen: false,
-    networkVersionsKeep: 50,
   };
 }

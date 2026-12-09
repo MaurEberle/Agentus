@@ -59,7 +59,7 @@ def _team_doc() -> dict:
 
 
 def _files(monkeypatch) -> None:
-    def _execute(kind, *, config, args, secret=None):
+    def _execute(kind, *, config, args, secret=None, should_stop=None):
         del kind, config, secret
         action = args.get("action")
         if action == "read":

@@ -24,7 +24,7 @@ from app.run.graph_models import (
 from app.run.models import ValidationError
 from app.run.node_values import knowledge_issues, llm_issues
 from app.run.router_rules import branch_match, branch_pattern, branch_rows, pattern_error
-from app.tools.file_access_tool import is_forbidden_root
+from app.tools.sandbox import is_forbidden_root
 from app.tools.kinds import FIRST_PARTY_KINDS
 
 # Allowed handles per node type, from the component catalog (resources/catalog). Orchestrator
@@ -476,11 +476,3 @@ def validate_document(
     return errors
 
 
-def validate_stored(network_id: str, *, data_dir: str, **kwargs: Any) -> list[ValidationError]:
-    from app.db.networks import get_network
-
-    row = get_network(network_id)
-    if row is None:
-        return [_err("networks.notFound")]
-    doc = AgentNetworkDocument.model_validate(row.document)
-    return validate_document(doc, data_dir=data_dir, **kwargs)

@@ -10,6 +10,8 @@ from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 from starlette.middleware.cors import CORSMiddleware
 
+from app.http.guard import LOOPBACK_HOSTS
+
 MODEL_CONFIG = ConfigDict(
     populate_by_name=True,
     alias_generator=to_camel,
@@ -43,8 +45,7 @@ def _is_loopback_origin(origin: str) -> bool:
     parsed = urlparse(origin)
     if parsed.scheme not in {"http", "https"}:
         return False
-    host = (parsed.hostname or "").lower()
-    return host in {"127.0.0.1", "localhost", "::1"}
+    return (parsed.hostname or "").lower() in LOOPBACK_HOSTS
 
 
 def cors_origins() -> list[str]:
@@ -60,13 +61,6 @@ def cors_origins() -> list[str]:
 
 
 def create_app() -> FastAPI:
-    model_config = ConfigDict(
-        populate_by_name=True,
-        alias_generator=to_camel,
-        ser_json_by_alias=True,
-    )
-    ApiModel.model_config = model_config
-
     dev = env_flag("AGENTUS_NETWORK_DEV")
     app = FastAPI(
         title="Agentus Network API",

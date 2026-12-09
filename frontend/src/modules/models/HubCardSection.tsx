@@ -147,7 +147,7 @@ export function HubCardSection({
             <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
               <div className={cn('relative', tall && !expanded && 'overflow-hidden')} style={tall && !expanded ? { maxHeight: PREVIEW_PX } : undefined}>
                 <div ref={contentRef}>
-                  <MarkdownView text={card.markdown} bare small />
+                  <MarkdownView text={card.markdown} bare small images="load" />
                 </div>
                 {tall && !expanded ? (
                   <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-background to-transparent" aria-hidden />

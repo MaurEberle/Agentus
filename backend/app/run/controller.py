@@ -475,7 +475,11 @@ class RunController:
                 node,
                 data_dir=data_dir,
                 on_progress=on_progress,
+                should_stop=self.stop_event.is_set,
             )
+            if state == "cancelled":
+                # Stop during the index: the start is cancelled right after this.
+                return
             if state == "error":
                 self._phase = "index"
                 self._phase_label = name

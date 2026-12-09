@@ -38,7 +38,7 @@ def _writes(count: int) -> list[ToolCall]:
 def test_think_round_answers_every_call_and_continues(monkeypatch, api_env) -> None:
     executed = {"n": 0}
 
-    def _execute(kind, *, config, args, secret=None):
+    def _execute(kind, *, config, args, secret=None, should_stop=None):
         del kind, config, args, secret
         executed["n"] += 1
         return ExecuteResult(ok=False, error_key=f"tools.test.e{executed['n']}", result="denied")

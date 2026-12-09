@@ -5,6 +5,7 @@ import {
   PANE_MAX_SHARE,
   PANE_MIN_SHARE,
 } from '@/modules/monitoring/panes';
+import { loadStored, saveStored } from '@/lib/localStore';
 
 const STORAGE_KEY = 'agentus.history.panes';
 
@@ -43,23 +44,11 @@ export function normalizeHistoryPanes(raw: Partial<HistoryPanes> | null | undefi
 }
 
 export function loadHistoryPanes(): HistoryPanes {
-  if (typeof window === 'undefined') return { ...DEFAULT_HISTORY_PANES };
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_HISTORY_PANES };
-    return normalizeHistoryPanes(JSON.parse(raw) as Partial<HistoryPanes>);
-  } catch {
-    return { ...DEFAULT_HISTORY_PANES };
-  }
+  return loadStored(STORAGE_KEY, (raw) => (raw ? normalizeHistoryPanes(raw as Partial<HistoryPanes>) : { ...DEFAULT_HISTORY_PANES }));
 }
 
 export function saveHistoryPanes(panes: HistoryPanes): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(normalizeHistoryPanes(panes)));
-  } catch {
-    /* quota */
-  }
+  saveStored(STORAGE_KEY, normalizeHistoryPanes(panes));
 }
 
 export function useHistoryPanes() {

@@ -19,9 +19,10 @@ import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ApiError, queryClient } from '@/api/client';
 import { formatBytes, formatDateTime } from '@/lib/format';
-import { enqueueDownload, hubFiles, installedModelsQuery, listDownloads, searchHub } from '@/modules/models/api';
+import { enqueueDownload, hubFiles, installedModelsQuery, listDownloads, searchHub, useTableCheckQuery } from '@/modules/models/api';
 import { formatParameters, modelLabel } from '@/lib/modelName';
 import { cn } from '@/lib/utils';
+import { notify } from '@/lib/notifications';
 import { DetailHero, DetailSection, ExternalLink, FeatureBadge, KeyFacts } from '@/modules/models/ModelDetailParts';
 import { HubCapabilityFilter } from '@/modules/models/HubCapabilityFilter';
 import { ModelCards } from '@/modules/models/HubCardSection';
@@ -31,6 +32,8 @@ import { HubSizeFilter } from '@/modules/models/HubSizeFilter';
 import { sizeQuery } from '@/modules/models/hubSize';
 import { downloadLabel, hubLocalState, tagKey } from '@/modules/models/hubState';
 import type { QuantFile } from '@/modules/models/model';
+import { TableChoice } from '@/modules/models/TableChoice';
+import { pickTable, tableBlocks } from '@/modules/models/tables';
 import { useHostResourcesQuery } from '@/modules/settings/api';
 import { inferenceVramBytes } from '@/modules/network/inspector/vram';
 import { WidthGrip } from '@/modules/monitoring/PaneGrips';
@@ -288,6 +291,26 @@ export function HubPane() {
   const isInstalled = (file: QuantFile) => (local.installedKeys ? local.installedKeys.has(tagKey(file.tag)) : file.installed);
   const chosenInstalled = chosen ? isInstalled(chosen) : false;
   const chosenJob = chosen ? local.downloadByKey.get(tagKey(chosen.tag)) : undefined;
+  // Split into numbered parts: the Hugging Face registry does not hand those to Ollama.
+  const chosenSplit = Boolean(chosen?.parts && chosen.parts > 1);
+  // No quant scheme in the name and the name too long for an Ollama tag (over 80 characters).
+  const chosenUnreachable = chosen?.reachable === false;
+  // Qwen4 builds often leave their n-gram table out of the file and ship it on its own, in
+  // this repo or another. The backend reads the file's header and the tables that fit;
+  // Agentus downloads the chosen one too and joins both (2026-12-08).
+  const tableWanted = Boolean(
+    chosen &&
+      !chosenInstalled &&
+      !chosenJob &&
+      !chosenSplit &&
+      !chosenUnreachable &&
+      ((detail?.architecture ?? '').toLowerCase().startsWith('qwen4') || (detail?.companions?.length ?? 0) > 0),
+  );
+  const tableQuery = useTableCheckQuery(chosen?.tag, false, tableWanted);
+  const tableData = tableWanted ? tableQuery.data : undefined;
+  const tableLoading = tableWanted && tableQuery.isFetching && !tableQuery.data;
+  const [tablePick, setTablePick] = useState<string | null>(null);
+  const table = pickTable(tableData, tablePick);
   function togglePipeline(key: Pipeline) {
     setPipelines((current) => (current.includes(key) ? current.filter((item) => item !== key) : [...current, key]));
   }
@@ -314,8 +337,15 @@ export function HubPane() {
         label: label.name,
         publisher: label.publisher,
         sizeBytes: file.sizeBytes,
+        companion: table?.path,
+        companionRepo: table?.repo,
+        companionBytes: table?.sizeBytes,
       });
       await queryClient.invalidateQueries({ queryKey: ['models', 'downloads'] });
+    } catch (caught) {
+      // A tag the registry does not know is refused right here (models.pull.tagMissing).
+      const key = caught instanceof ApiError && caught.messageKey ? caught.messageKey : 'models.pull.failed';
+      notify({ titleKey: key, variant: 'error' });
     } finally {
       setQueuing(false);
     }
@@ -615,7 +645,7 @@ export function HubPane() {
               </DetailHero>
               <div className="grid gap-4 p-4">
                 {/* Installing is the action of this pane: right after the figures. */}
-                <section className="space-y-2 rounded-md border bg-muted/20 p-3">
+                <section className="min-w-0 space-y-2 rounded-md border bg-muted/20 p-3">
                   <h3 className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
                     {t('models.hub.install')}
                   </h3>
@@ -645,11 +675,26 @@ export function HubPane() {
                   {chosen?.sizeBytes && vram > 0 && chosen.sizeBytes > vram ? (
                     <p className="text-xs text-muted-foreground">{t('models.hub.vramHint')}</p>
                   ) : null}
+                  {tableWanted ? (
+                    <TableChoice
+                      check={tableData}
+                      loading={tableLoading}
+                      value={table}
+                      onChange={setTablePick}
+                      modelBytes={chosen?.sizeBytes}
+                    />
+                  ) : null}
+                  {chosenSplit ? (
+                    <p className="text-xs text-destructive" role="note">{t('models.hub.parts', { count: chosen?.parts ?? 0 })}</p>
+                  ) : null}
+                  {chosenUnreachable ? (
+                    <p className="text-xs text-destructive" role="note">{t('models.hub.noTag')}</p>
+                  ) : null}
                   {/* Locked while this quant is installed or in the download queue (queued, running, paused). */}
                   <Button
                     type="button"
                     className="w-full"
-                    disabled={!chosen || chosenInstalled || Boolean(chosenJob) || !detail.installable || queuing}
+                    disabled={!chosen || chosenInstalled || Boolean(chosenJob) || !detail.installable || chosenSplit || chosenUnreachable || tableLoading || tableBlocks(tableData) || queuing}
                     loading={queuing}
                     onClick={() => chosen && !chosenInstalled && !chosenJob && void install(chosen)}
                   >

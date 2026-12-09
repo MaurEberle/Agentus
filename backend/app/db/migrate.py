@@ -197,6 +197,7 @@ _REQUIRED_COLUMNS: dict[str, tuple[tuple[str, str, str], ...]] = {
         ("prompts", "created_at", "TEXT"),
         ("model_downloads", "digests", "TEXT NOT NULL DEFAULT '[]'"),
         ("model_downloads", "preinstalled", "INTEGER NOT NULL DEFAULT 0"),
+        ("model_downloads", "companion", "TEXT"),
         ("networks", "version", "INTEGER NOT NULL DEFAULT 1"),
         ("networks", "revision", "INTEGER NOT NULL DEFAULT 1"),
     ),
@@ -523,4 +524,17 @@ def migrate(store: StoreId, conn: sqlite3.Connection) -> None:
             conn.execute("ROLLBACK")
             raise
         current = 11
+    if store == "workspace" and current < 12:
+        # A second file to download and join after the pull (Qwen4 n-gram table, 2026-12-08).
+        conn.execute("BEGIN")
+        try:
+            columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(model_downloads)").fetchall()}
+            if "companion" not in columns:
+                conn.execute("ALTER TABLE model_downloads ADD COLUMN companion TEXT")
+            conn.execute("INSERT INTO schema_migrations (version) VALUES (12)")
+            conn.execute("COMMIT")
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+        current = 12
     ensure_columns(store, conn)

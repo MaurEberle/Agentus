@@ -135,20 +135,6 @@ def _gpus() -> list[dict[str, Any]]:
     ]
 
 
-def _parameters_b(raw: str | None) -> float | None:
-    text = (raw or "").strip().upper()
-    if not text:
-        return None
-    try:
-        if text.endswith("B"):
-            return float(text[:-1])
-        if text.endswith("M"):
-            return float(text[:-1]) / 1000
-    except ValueError:
-        return None
-    return None
-
-
 def _list_models(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
     from app.llm.catalog import list_installed
 

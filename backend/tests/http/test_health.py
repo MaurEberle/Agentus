@@ -53,6 +53,23 @@ def test_spa_html_is_not_cached(tmp_path, monkeypatch) -> None:
     assert response.headers.get("cache-control") == "no-store"
 
 
+def test_spa_html_has_a_content_security_policy(tmp_path, monkeypatch) -> None:
+    """Analysis 2026-12-07: no foreign or inline scripts, connections only to the app's API."""
+    dist = tmp_path / "spa"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "index.html").write_text("<html><body>ok</body></html>", encoding="utf-8")
+    (dist / "assets" / "app.js").write_text("1", encoding="utf-8")
+    monkeypatch.setenv("AGENTUS_NETWORK_STATIC_DIR", str(dist))
+    client = TestClient(create_app(), base_url="http://127.0.0.1")
+    policy = client.get("/history/run-1").headers.get("content-security-policy") or ""
+    directives = dict(part.strip().split(" ", 1) for part in policy.split(";"))
+    assert directives["script-src"] == "'self' 'unsafe-eval'"  # pywebview's bridge uses new Function
+    assert directives["connect-src"] == "'self'"
+    assert directives["object-src"] == "'none'"
+    # Scripts and other files keep their plain headers.
+    assert "content-security-policy" not in client.get("/assets/app.js").headers
+
+
 def test_unknown_api_path_is_not_found(client: TestClient) -> None:
     response = client.get("/api/does-not-exist")
     assert response.status_code == 404

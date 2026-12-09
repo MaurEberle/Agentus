@@ -1,6 +1,6 @@
 import { queryOptions, useQuery } from '@tanstack/react-query';
-import { API_BASE, ApiError, apiFetch, queryClient } from '@/api/client';
-import type { DownloadList, HubCard, HubFiles, HubHit, InstalledModel, PullEvent } from '@/modules/models/model';
+import { apiFetch, queryClient } from '@/api/client';
+import type { DownloadList, HubCard, HubFiles, HubHit, InstalledModel, TableCheck } from '@/modules/models/model';
 
 export async function listInstalled(): Promise<{ items: InstalledModel[]; messageKey?: string }> {
   return apiFetch('/models');
@@ -86,6 +86,22 @@ export function useHubCardQuery(repo: string | null | undefined, enabled: boolea
   });
 }
 
+export async function tableCheck(model: string, installed: boolean): Promise<TableCheck> {
+  const query = new URLSearchParams({ model, installed: installed ? 'true' : 'false' });
+  return apiFetch(`/models/tables?${query.toString()}`);
+}
+
+/** Whether a Qwen4 file needs its n-gram table and which Hub files fit; reads file headers, takes seconds. */
+export function useTableCheckQuery(model: string | null | undefined, installed: boolean, enabled: boolean) {
+  return useQuery({
+    queryKey: ['models', 'tables', installed ? 'installed' : 'hub', (model ?? '').toLowerCase()],
+    queryFn: () => tableCheck(model as string, installed),
+    enabled: enabled && Boolean(model),
+    retry: false,
+    staleTime: 30 * 60 * 1000,
+  });
+}
+
 function rememberDownloads(data: DownloadList): DownloadList {
   queryClient.setQueryData(['models', 'downloads'], data);
   return data;
@@ -100,6 +116,13 @@ export async function enqueueDownload(body: {
   label: string;
   publisher?: string | null;
   sizeBytes?: number;
+  /** Repo path of a second file to download and join (Qwen4 n-gram table). */
+  companion?: string;
+  companionBytes?: number;
+  /** The repo that file lies in, when not the model's own. */
+  companionRepo?: string;
+  /** The model is installed: fetch and join only the table. */
+  repair?: boolean;
 }): Promise<DownloadList> {
   const data = await apiFetch<DownloadList>('/models/downloads', { method: 'POST', body: JSON.stringify(body) });
   return rememberDownloads(data);
@@ -127,37 +150,4 @@ export async function stopDownload(id: string): Promise<DownloadList> {
 
 export async function removeDownloads(ids: string[]): Promise<DownloadList> {
   return rememberDownloads(await apiFetch('/models/downloads/remove', { method: 'POST', body: JSON.stringify({ ids }) }));
-}
-
-export async function pullModel(
-  model: string,
-  onEvent: (event: PullEvent) => void,
-  signal: AbortSignal,
-): Promise<void> {
-  const response = await fetch(`${API_BASE}/models/pull`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model }),
-    signal,
-  });
-  if (!response.ok || !response.body) {
-    throw new ApiError(response.status, 'models.pull.failed');
-  }
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let pending = '';
-  for (;;) {
-    const step = await reader.read();
-    if (step.done) break;
-    pending += decoder.decode(step.value, { stream: true });
-    const lines = pending.split('\n');
-    pending = lines.pop() ?? '';
-    for (const line of lines) {
-      const text = line.trim();
-      if (!text) continue;
-      onEvent(JSON.parse(text) as PullEvent);
-    }
-  }
-  const tail = pending.trim();
-  if (tail) onEvent(JSON.parse(tail) as PullEvent);
 }

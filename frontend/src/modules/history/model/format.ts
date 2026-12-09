@@ -33,25 +33,6 @@ export function modelKey(provider: LlmProvider, model: string): string {
   return `${model}@${provider}`;
 }
 
-export function parseModelKey(value: string): { model: string; provider: LlmProvider } | null {
-  const at = value.lastIndexOf('@');
-  if (at <= 0) return null;
-  const model = value.slice(0, at);
-  const provider = value.slice(at + 1);
-  if (
-    provider !== 'ollama' &&
-    provider !== 'xai' &&
-    provider !== 'openai' &&
-    provider !== 'anthropic' &&
-    provider !== 'gemini' &&
-    provider !== 'openai_compat'
-  ) {
-    return null;
-  }
-  if (!model) return null;
-  return { model, provider };
-}
-
 export function outcomeBadgeVariant(
   outcome: RunOutcome,
 ): 'default' | 'secondary' | 'destructive' | 'outline' | 'warning' {

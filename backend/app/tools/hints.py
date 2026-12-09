@@ -60,6 +60,8 @@ def _file_hint(key: str, config: dict[str, Any]) -> str | None:
         )
     if leaf in {"disabled", "readOnly", "deleteDenied"}:
         return "This action is switched off for this tool. Do not try it again."
+    if leaf == "gitDir":
+        return "Files in a .git folder cannot be changed with this tool. Use git commands for the repository."
     return None
 
 
@@ -89,6 +91,18 @@ def _terminal_hint(key: str, config: dict[str, Any]) -> str | None:
         )
     if leaf == "outsideRoot":
         return f"A directory option must point inside the project root {root}. Leave it out; the command already runs there."
+    if leaf == "gitCommand":
+        return (
+            "This git command is not available here: git config, aliases, submodule, help and similar "
+            "commands are switched off. Use the usual ones (status, diff, log, add, commit, branch, "
+            "checkout, merge, fetch, pull, push)."
+        )
+    if leaf == "gitOption":
+        return (
+            "This git option is switched off because it starts another program or changes git's "
+            "configuration (-p, --git-dir, --upload-pack, --receive-pack, --exec, -x, clone -c, --template). "
+            "Run the command without it."
+        )
     if leaf == "timeout":
         return (
             "The command did not end in time and was stopped. Do not start servers or watch modes "

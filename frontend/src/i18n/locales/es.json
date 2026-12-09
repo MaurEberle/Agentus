@@ -97,7 +97,35 @@
       "loaded": "El modelo está cargado. Se descargará antes."
     },
     "dialog": { "close": "Cerrar", "cancel": "Cancelar", "save": "Guardar" },
+    "table": {
+      "checking": "Comprobando el archivo …",
+      "title": "Necesita la tabla de n-gramas",
+      "body": "A este archivo le falta la tabla de n-gramas sin la que Qwen4 no arranca. Agentus descarga también {{file}} ({{size}}) de {{repo}} y une ambos.",
+      "source": {
+        "repo": "Está en el repositorio del modelo.",
+        "card": "La ficha del modelo nombra este repositorio.",
+        "base": "Procede de un repositorio GGUF del modelo base; su cabecera encaja con el modelo."
+      },
+      "choose": "Elegir tabla",
+      "space": "La instalación necesita hasta {{size}} de espacio y después {{final}}. Durante la ejecución, la tabla ({{ram}}) está en la memoria del sistema, no en la GPU.",
+      "none": "A este archivo le falta la tabla de n-gramas y no se encontró ninguna que encaje. Sin ella el modelo no arranca.",
+      "plus": "+ {{size}} tabla",
+      "missingShort": "Falta la tabla de n-gramas",
+      "missing": "falta",
+      "row": "Tabla de n-gramas",
+      "inRam": "{{size}}, en la memoria del sistema",
+      "repair": {
+        "title": "No arranca: falta la tabla de n-gramas",
+        "body": "El archivo contiene el modelo sin su tabla. Agentus descarga una tabla que encaje y la une con el modelo instalado; el modelo en sí no se vuelve a descargar.",
+        "action": "Reparar",
+        "busy": "Reparación en curso",
+        "queued": "La reparación está en la lista de descargas."
+      }
+    },
+    "repair": { "notNeeded": "El modelo ya tiene su tabla de n-gramas. No hay nada que reparar." },
     "hub": {
+      "parts": "Este archivo está dividido en {{count}} partes. Ollama no puede cargar estos modelos desde Hugging Face.",
+      "noTag": "Ollama no puede cargar este archivo desde Hugging Face: su nombre no indica ninguna cuantización y, con más de 80 caracteres, es demasiado largo para un nombre de modelo.",
       "search": "Buscar por nombre",
       "type": "Tipo",
       "size": "Tamaño",
@@ -200,8 +228,28 @@
         "library": "Este modelo procede de la biblioteca de Ollama; su descripción está allí:"
       }
     },
-    "pull": { "failed": "La descarga falló.", "invalid": "Este nombre de modelo no se puede descargar." },
+    "pull": {
+      "failed": "La descarga falló.",
+      "invalid": "Este nombre de modelo no se puede descargar.",
+      "tagMissing": "Hugging Face no tiene ningún archivo con este nombre. Elige otra cuantización.",
+      "notLlamaCpp": "Este archivo está hecho para otro motor, no para llama.cpp. Ollama no puede cargarlo, así que no se descarga.",
+      "tableMissing": "A este modelo Qwen4 le falta su tabla de n-gramas y el repositorio no la ofrece como archivo adicional. Sin ella no arranca, así que no se descarga.",
+      "tableMismatch": "Esta tabla no encaja con el modelo. Elige otra.",
+      "noSpace": "No hay espacio suficiente en la unidad de los modelos.",
+      "companionInvalid": "El archivo adicional no corresponde a este modelo.",
+      "companionDownload": "No se pudo descargar el archivo adicional.",
+      "companionShow": "Ollama no encontró el modelo descargado.",
+      "companionCreate": "Ollama no pudo registrar el modelo unido."
+    },
     "downloads": {
+      "phase": {
+        "model": "Modelo",
+        "companion": "Archivo adicional",
+        "merge": "Uniendo",
+        "create": "Registrando en Ollama"
+      },
+      "companion": "Con archivo adicional {{file}}",
+      "repair": "Reparación: tabla de n-gramas {{file}}",
       "title": "Descargas",
       "pauseAll": "Pausar descargas",
       "resumeAll": "Reanudar descargas",
@@ -1153,7 +1201,7 @@
         },
         "terminalUnrestricted": "Sin restricción",
         "terminalUnrestrictedHint": "PowerShell se ejecuta como el usuario de la app. La carpeta solo es el directorio inicial. Sin pregunta durante la ejecución y sin elevación.",
-        "terminalHint": "Solo los programas marcados, sin tuberías ni redirección. La carpeta es el directorio inicial.",
+        "terminalHint": "Solo los programas marcados, sin tuberías ni redirección. La carpeta es solo el directorio inicial, no un límite para los programas. git funciona sin hooks, alias ni git config.",
         "terminalTimeout": "Límite de tiempo por comando (segundos, 5–600)",
         "zipHint": "Lista un ZIP en la carpeta raíz y lo extrae allí. Las rutas permanecen en la carpeta.",
         "terminalPrograms": "Programas",
@@ -1163,6 +1211,8 @@
         "credentialUrlHint": "La credencial solo se envía al esquema, host y puerto de la URL de arriba, nunca a otras direcciones.",
         "terminalProgramPlaceholder": "Nombre del programa",
         "terminalProgramAdd": "Añadir",
+        "terminalCodeRisk": "Con {{programs}} se ejecuta código de archivos de la carpeta (scripts, scripts de paquetes). Si el agente puede escribir archivos allí, es tan potente como el modo sin restricciones.",
+        "terminalShellRisk": "Con {{programs}} el agente puede ejecutar cualquier comando, como en el modo sin restricciones.",
         "dateHint": "Muestra la hora actual en una zona IANA; por defecto UTC. Un instante se puede desplazar días, horas y minutos, también hacia atrás. La diferencia entre dos instantes sale en segundos, horas y días. Las partes son fecha, hora y día de la semana; el lunes es 1. El mismo instante se puede ver en otra zona.",
         "calculatorHint": "Calcula una expresión con + - * / // % ** y paréntesis. El exponente de ** puede ser como máximo 20. Constantes: pi y e. Funciones: sqrt, cbrt, abs, round, floor, ceil, min, max, log, ln, log10, exp, sin, cos, tan, factorial. log y ln son el logaritmo natural; log puede llevar base. sin, cos y tan usan radianes. factorial solo admite enteros de 0 a 20.",
         "searchProvider": "Proveedor",
@@ -2183,7 +2233,8 @@
         "missingContent": "falta el contenido",
         "editMiss": "texto a reemplazar no encontrado",
         "editAmbiguous": "el texto a reemplazar aparece varias veces",
-        "invalidText": "texto de búsqueda demasiado largo o de varias líneas"
+        "invalidText": "texto de búsqueda demasiado largo o de varias líneas",
+        "gitDir": "no se permiten cambios en la carpeta .git"
       },
       "terminal": {
         "notFound": "programa no encontrado",
@@ -2195,7 +2246,10 @@
         "missingRoot": "no hay carpeta de trabajo",
         "rootNotDir": "la carpeta de trabajo no existe",
         "inlineCode": "código en línea no permitido",
-        "commandTooLong": "comando demasiado largo"
+        "commandTooLong": "comando demasiado largo",
+        "gitCommand": "comando git no permitido",
+        "gitOption": "opción de git no permitida",
+        "cancelled": "cancelado al detener"
       },
       "http": {
         "upstream": "error del servidor",
@@ -2436,6 +2490,9 @@
       }
     },
     "runtime": {
+      "modelIncomplete": "Falta una parte del modelo (por ejemplo el archivo adicional de un modelo Qwen4). Vuelve a descargarlo en el hub.",
+      "modelNeedsTable": "Al modelo Qwen4 le falta su tabla de n-gramas. Se puede reparar en Modelos → Instalados.",
+      "modelNeedsNewerRuntime": "Este modelo necesita un Ollama más reciente. Adopta la versión instalada en Ajustes → Runtime.",
       "generationLimit": "Respuesta detenida en el límite de tiempo.",
       "rateLimited": "El proveedor limita las peticiones (límite de frecuencia).",
       "timeout": "Sin progreso del modelo",
@@ -2463,6 +2520,9 @@
     }
   },
   "runtime": {
+    "modelIncomplete": "Falta una parte del modelo (por ejemplo el archivo adicional de un modelo Qwen4). Vuelve a descargarlo en el hub.",
+    "modelNeedsTable": "Al modelo Qwen4 le falta su tabla de n-gramas. Se puede reparar en Modelos → Instalados.",
+    "modelNeedsNewerRuntime": "Este modelo necesita un Ollama más reciente. Adopta la versión instalada en Ajustes → Runtime.",
     "embedUnsupported": "Este modelo no admite embeddings.",
     "timeout": "La solicitud de embeddings agotó el tiempo.",
     "unreachable": "El servicio de embeddings no está accesible.",
@@ -2709,7 +2769,9 @@
     "risk": {
       "terminal": "«{{ref}}»: el terminal sin restricciones ejecuta cualquier comando.",
       "fileDelete": "«{{ref}}»: el acceso a archivos puede borrar archivos.",
-      "httpCredential": "«{{ref}}»: HTTP envía un acceso a una dirección."
+      "httpCredential": "«{{ref}}»: HTTP envía un acceso a una dirección.",
+      "terminalCode": "«{{ref}}»: Con {{programs}} se ejecuta código de archivos de la carpeta.",
+      "terminalShell": "«{{ref}}»: Con {{programs}} se ejecuta cualquier comando."
     },
     "failed": "El arquitecto no pudo responder.",
     "notActive": "La sesión no está en marcha. Iníciala primero.",
@@ -2950,6 +3012,9 @@
     }
   },
   "markdown": {
+    "image": "imagen",
+    "imageLoad": "Cargar imagen: {{alt}} ({{host}})",
+    "imageWhy": "Las imágenes en textos de modelos y agentes se cargan solo con un clic: la dirección puede sacar datos. {{url}}",
     "callout": {
       "note": "Nota",
       "tip": "Consejo",

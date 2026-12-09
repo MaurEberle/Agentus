@@ -10,7 +10,14 @@ export const BRIEF_FIELDS = ['goal', 'input', 'output', 'sources', 'deployment',
 export type BriefField = (typeof BRIEF_FIELDS)[number];
 export type Brief = Partial<Record<BriefField, string>>;
 
-export type ArchitectProblem = { severity: 'error' | 'hint'; text: string; ref?: string; key?: string };
+export type ArchitectProblem = {
+  severity: 'error' | 'hint';
+  text: string;
+  ref?: string;
+  key?: string;
+  /** Values for the text of ``key`` besides ref (a risk's programs). */
+  params?: Record<string, string>;
+};
 export type ArchitectCheck = { ok: boolean; nodes: number; edges: number; errors: ArchitectProblem[]; hints: ArchitectProblem[] };
 export type DraftNode = { ref: string; type: string; data: Record<string, unknown> };
 export type Draft = { name: string; description: string; tags: string[]; nodes: DraftNode[]; links: string[][] };

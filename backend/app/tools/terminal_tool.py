@@ -5,6 +5,8 @@ import os
 import re
 import shutil
 import subprocess
+import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +20,8 @@ TIMEOUT_MIN = 5
 TIMEOUT_MAX = 600
 MAX_OUTPUT_CHARS = 32_000
 MAX_COMMAND_CHARS = 4_000
+# How often a running command looks at the run's Stop.
+STOP_POLL_SECONDS = 0.25
 _SHELL_BREAKS = set("|<>&;\n\r")
 # M14: cmd.exe parses the arguments of a .cmd/.bat shim (npm, npx, pnpm) again,
 # quotes included. These characters would start a second command there.
@@ -51,8 +55,80 @@ _PS_UTF8 = (
     "$OutputEncoding = [System.Text.Encoding]::UTF8; "
 )
 
+# The restricted mode limits which program starts, not what it does. Analysis 2026-12-07:
+# "git config alias.x '!cmd'" then "git x", "python -m timeit <code>" and
+# "node --import data:..." all ran any command. git is closed off below; every other
+# program that runs code is shown to the user as a risk (terminal_risk).
+SHELL_PROGRAMS = frozenset({"powershell", "pwsh", "cmd", "bash", "sh", "zsh", "wsl", "busybox"})
+CONTAINED_PROGRAMS = frozenset({"git"})
 
-def run(config: dict[str, Any] | None, args: dict[str, Any] | None) -> ExecuteResult:
+# git subcommands a run may use. Anything else is refused: aliases (they run shell
+# commands), config, submodule foreach, filter-branch, difftool, bisect run, help (opens a browser).
+GIT_SUBCOMMANDS = frozenset(
+    {
+        "add", "am", "apply", "archive", "blame", "branch", "cat-file", "checkout", "cherry-pick",
+        "clean", "clone", "commit", "count-objects", "describe", "diff", "fetch", "format-patch",
+        "fsck", "gc", "grep", "init", "log", "ls-files", "ls-remote", "ls-tree", "merge",
+        "merge-base", "mv", "name-rev", "notes", "pull", "push", "range-diff", "rebase", "reflog",
+        "remote", "reset", "restore", "revert", "rev-list", "rev-parse", "rm", "shortlog", "show",
+        "show-branch", "show-ref", "sparse-checkout", "stash", "status", "switch", "tag",
+        "version", "whatchanged", "worktree",
+    }
+)
+# Global git options that are refused: -p starts the pager from the repository config,
+# --git-dir points git at a repository a model could have written.
+_GIT_BLOCKED_GLOBAL = ("-p", "--paginate", "--git-dir")
+_GIT_GLOBAL_VALUES = ("-C", "--namespace", "--work-tree", "--super-prefix")
+# Options of a subcommand that start another program or bring in config or hooks.
+_GIT_BLOCKED_OPTIONS: dict[str, tuple[str, ...]] = {
+    "clone": ("-u", "--upload-pack", "-c", "--config", "--template"),
+    "init": ("--template",),
+    "fetch": ("--upload-pack",),
+    "pull": ("--upload-pack",),
+    "ls-remote": ("--upload-pack",),
+    "push": ("--receive-pack", "--exec"),
+    "archive": ("--exec",),
+    "rebase": ("-x", "--exec"),
+}
+# Settings over any repository config: no hooks (a model can write .husky/pre-commit),
+# no fsmonitor command, no bare repository git finds by itself (a model could write one
+# with a pager or ssh command in its config), no ext:: transport.
+GIT_SAFETY_ARGS = (
+    "-c", f"core.hooksPath={os.devnull}",
+    "-c", "core.fsmonitor=false",
+    "-c", "safe.bareRepository=explicit",
+    "-c", "protocol.ext.allow=never",
+)
+# Python modules that run code given on the command line, like -c.
+_PYTHON_INLINE_MODULES = frozenset({"timeit", "pdb", "cprofile", "profile"})
+
+
+def terminal_risk(cfg: dict[str, Any] | None) -> tuple[str | None, list[str]]:
+    """What a terminal node can do beyond its folder, for the user to see.
+
+    ``("shell", [])`` for the unrestricted mode, ``("shell", names)`` for shells in the
+    program list, ``("code", names)`` for programs that run code from files or the
+    internet (python script.py, npm run, npx), ``(None, [])`` for git alone.
+    """
+    data = cfg or {}
+    if str(data.get("terminalMode") or "restricted").strip().lower() == "unrestricted":
+        return "shell", []
+    programs = sorted(_programs(data))
+    shells = [name for name in programs if name in SHELL_PROGRAMS]
+    if shells:
+        return "shell", shells
+    code = [name for name in programs if name not in CONTAINED_PROGRAMS]
+    if code:
+        return "code", code
+    return None, []
+
+
+def run(
+    config: dict[str, Any] | None,
+    args: dict[str, Any] | None,
+    *,
+    should_stop: Callable[[], bool] | None = None,
+) -> ExecuteResult:
     cfg = config or {}
     raw_args = args or {}
     root, root_error = configured_root(cfg, error_prefix="tools.terminal")
@@ -69,7 +145,8 @@ def run(config: dict[str, Any] | None, args: dict[str, Any] | None) -> ExecuteRe
     unrestricted = str(cfg.get("terminalMode") or "restricted").strip().lower() == "unrestricted"
     if unrestricted:
         server = long_running(command, root)
-        return _run_powershell(root, command, min(timeout, SERVER_SECONDS) if server else timeout, server=server)
+        limit = min(timeout, SERVER_SECONDS) if server else timeout
+        return _run_powershell(root, command, limit, server=server, should_stop=should_stop)
     programs = _programs(cfg)
     if not programs:
         return _fail("tools.terminal.notGranted")
@@ -78,7 +155,7 @@ def run(config: dict[str, Any] | None, args: dict[str, Any] | None) -> ExecuteRe
         return _fail("tools.terminal.missingCommand")
     server = long_running(command, root)
     limit = min(timeout, SERVER_SECONDS) if server else timeout
-    result = _run_program(root, command, programs, limit, server=server)
+    result = _run_program(root, command, programs, limit, server=server, should_stop=should_stop)
     # Only a command that ran gets "ran" and the note. A rejected rest kept them and the
     # note recommended a command that is rejected again (Coder_Team run, 2026-11-20: 44 times).
     if habits.removed and (result.ok or result.error_key == "tools.terminal.timeout"):
@@ -327,7 +404,13 @@ def _package_script(root: Path, script: str) -> str:
 
 
 def _run_program(
-    root: Path, command: str, programs: set[str], timeout: float, *, server: bool = False
+    root: Path,
+    command: str,
+    programs: set[str],
+    timeout: float,
+    *,
+    server: bool = False,
+    should_stop: Callable[[], bool] | None = None,
 ) -> ExecuteResult:
     parsed, error = _split_command(command)
     if error or not parsed:
@@ -340,6 +423,11 @@ def _run_program(
         return _fail("tools.terminal.notGranted", {"program": name or token})
     if _inline_code(name, parsed[1:]):
         return _fail("tools.terminal.inlineCode", {"program": name})
+    if name == "git":
+        refused = git_refusal(parsed[1:])
+        if refused is not None:
+            key, detail = refused
+            return _fail(key, {"program": name, **detail})
     if _dir_outside_root(name, parsed[1:], root):
         return _fail("tools.terminal.outsideRoot", {"program": name})
     executable = shutil.which(name)
@@ -349,7 +437,55 @@ def _run_program(
         char in _BATCH_METAS for arg in parsed[1:] for char in arg
     ):
         return _fail("tools.terminal.shellSyntax", {"program": name})
-    return _spawn(root, [executable, *parsed[1:]], timeout, server=server)
+    if name == "git":
+        # No credential prompt either: there is no one to answer it.
+        env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+        argv = [executable, *GIT_SAFETY_ARGS, *parsed[1:]]
+        return _spawn(root, argv, timeout, server=server, env=env, should_stop=should_stop)
+    return _spawn(root, [executable, *parsed[1:]], timeout, server=server, should_stop=should_stop)
+
+
+def _option_hit(arg: str, options: tuple[str, ...]) -> str | None:
+    """The option of ``options`` that ``arg`` is: --opt, --opt=value, -x, -xvalue or a cluster with x."""
+    for option in options:
+        if option.startswith("--"):
+            if arg == option or arg.startswith(option + "="):
+                return option
+        elif arg.startswith("-") and not arg.startswith("--") and option[1] in arg[1:]:
+            return option
+    return None
+
+
+def git_refusal(args: list[str]) -> tuple[str, dict[str, str]] | None:
+    """Why a git command line is refused, or None: subcommand allowlist and blocked options."""
+    index = 0
+    subcommand: str | None = None
+    while index < len(args):
+        arg = args[index]
+        if not arg.startswith("-"):
+            subcommand = arg
+            break
+        flag = arg.split("=", 1)[0]
+        if flag in _GIT_BLOCKED_GLOBAL:
+            return "tools.terminal.gitOption", {"option": flag}
+        if flag in _GIT_GLOBAL_VALUES and "=" not in arg:
+            index += 2  # the option and its value
+            continue
+        if arg == "--version":
+            return None
+        index += 1
+    if subcommand is None:
+        return "tools.terminal.gitCommand", {"command": ""}
+    if subcommand not in GIT_SUBCOMMANDS:
+        return "tools.terminal.gitCommand", {"command": subcommand}
+    blocked = _GIT_BLOCKED_OPTIONS.get(subcommand, ())
+    for arg in args[index + 1 :]:
+        if arg == "--":
+            break
+        hit = _option_hit(arg, blocked) if blocked else None
+        if hit:
+            return "tools.terminal.gitOption", {"option": hit}
+    return None
 
 
 # Options that turn a granted program into a one-line code runner (python -c, git -c alias.x=!cmd).
@@ -409,8 +545,64 @@ def _inside_root(value: str, root: Path, candidates) -> bool:
     return False
 
 
+def _python_inline(args: list[str]) -> bool:
+    """-c in the options, or -m with a module that runs code from the command line (timeit, pdb)."""
+    index = 0
+    while index < len(args):
+        arg = args[index]
+        if not arg.startswith("-") or arg == "-":
+            return False  # the script; what follows are its own arguments
+        if arg.startswith("--"):
+            index += 1
+            continue
+        cluster = arg[1:]
+        for pos, char in enumerate(cluster):
+            rest = cluster[pos + 1 :]
+            if char == "c":
+                return True
+            if char == "m":
+                module = rest or (args[index + 1] if index + 1 < len(args) else "")
+                return module.strip().lower() in _PYTHON_INLINE_MODULES
+            if char in "WX":
+                if not rest:
+                    index += 1  # the value is the next argument
+                break
+        index += 1
+    return False
+
+
+_NODE_BLOCKED = ("--import", "--loader", "--experimental-loader")
+_NODE_REQUIRE = ("-r", "--require")
+
+
+def _node_inline(args: list[str]) -> bool:
+    """--import and loaders take data: URLs with code; -r takes one too; --inspect opens a debugger port."""
+    index = 0
+    while index < len(args):
+        arg = args[index]
+        if not arg.startswith("-"):
+            return False
+        flag = arg.split("=", 1)[0]
+        if flag in _NODE_BLOCKED or flag.startswith("--inspect"):
+            return True
+        if flag in _NODE_REQUIRE:
+            value = arg.split("=", 1)[1] if "=" in arg else (args[index + 1] if index + 1 < len(args) else "")
+            if value.strip().lower().startswith(("data:", "http:", "https:")):
+                return True
+            if "=" not in arg:
+                index += 1
+        elif flag in _VALUE_OPTS["node"] and "=" not in arg:
+            index += 1
+        index += 1
+    return False
+
+
 def _inline_code(name: str, args: list[str]) -> bool:
     """True when an option before the script/subcommand would run code from the command line."""
+    if name in {"python", "py"}:
+        return _python_inline(args)
+    if name == "node" and _node_inline(args):
+        return True
     shorts = _INLINE_SHORT.get(name, "")
     longs = _INLINE_LONG.get(name, ())
     takes_value = _VALUE_OPTS.get(name, ())
@@ -434,7 +626,12 @@ def _inline_code(name: str, args: list[str]) -> bool:
 
 
 def _run_powershell(
-    root: Path, command: str, timeout: float | None = None, *, server: bool = False
+    root: Path,
+    command: str,
+    timeout: float | None = None,
+    *,
+    server: bool = False,
+    should_stop: Callable[[], bool] | None = None,
 ) -> ExecuteResult:
     executable = shutil.which("powershell") or shutil.which("pwsh")
     if not executable:
@@ -444,10 +641,19 @@ def _run_powershell(
         [executable, "-NoProfile", "-NonInteractive", "-Command", _PS_UTF8 + command],
         timeout,
         server=server,
+        should_stop=should_stop,
     )
 
 
-def _spawn(root: Path, argv: list[str], timeout: float | None = None, *, server: bool = False) -> ExecuteResult:
+def _spawn(
+    root: Path,
+    argv: list[str],
+    timeout: float | None = None,
+    *,
+    server: bool = False,
+    env: dict[str, str] | None = None,
+    should_stop: Callable[[], bool] | None = None,
+) -> ExecuteResult:
     try:
         proc = subprocess.Popen(
             argv,
@@ -456,24 +662,39 @@ def _spawn(root: Path, argv: list[str], timeout: float | None = None, *, server:
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             shell=False,
+            env=env,
             **_popen_kwargs(),
         )
     except OSError:
         return _fail("tools.terminal.notFound", {"program": Path(argv[0]).name})
     limit = TIMEOUT_SECONDS if timeout is None else timeout
+    deadline = time.monotonic() + limit
     timed_out = False
-    try:
-        stdout_b, stderr_b = proc.communicate(timeout=limit)
-    except subprocess.TimeoutExpired as exc:
-        timed_out = True
-        _kill_tree(proc)
-        # On Windows the exception carries no output; a second communicate after the kill
-        # returns all of it (the agent saw nothing of "npm run dev" before, run 51a45408).
+    stopped = False
+    while True:
+        wait = max(0.0, deadline - time.monotonic())
+        if should_stop is not None:
+            # Short waits, so the run's Stop ends the command (it ran to its timeout before).
+            wait = min(wait, STOP_POLL_SECONDS)
         try:
-            stdout_b, stderr_b = proc.communicate(timeout=5)
-        except subprocess.TimeoutExpired:
-            proc.kill()
-            stdout_b, stderr_b = exc.stdout or b"", exc.stderr or b""
+            stdout_b, stderr_b = proc.communicate(timeout=wait)
+            break
+        except subprocess.TimeoutExpired as exc:
+            if should_stop is not None and should_stop():
+                stopped = True
+            elif time.monotonic() < deadline:
+                continue  # communicate may be called again; no output is lost
+            else:
+                timed_out = True
+            _kill_tree(proc)
+            # On Windows the exception carries no output; a second communicate after the kill
+            # returns all of it (the agent saw nothing of "npm run dev" before, run 51a45408).
+            try:
+                stdout_b, stderr_b = proc.communicate(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                stdout_b, stderr_b = exc.stdout or b"", exc.stderr or b""
+            break
     code = proc.returncode
     stdout, stdout_cut = _clip(_decode(stdout_b))
     stderr, stderr_cut = _clip(_decode(stderr_b))
@@ -484,6 +705,8 @@ def _spawn(root: Path, argv: list[str], timeout: float | None = None, *, server:
         "truncated": stdout_cut or stderr_cut,
         "timedOut": timed_out,
     }
+    if stopped:
+        return _fail("tools.terminal.cancelled", payload)
     if timed_out and server:
         # Still running after the start window: it started; this was only a look at it.
         seconds = int(round(limit))

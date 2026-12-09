@@ -18,9 +18,10 @@ from typing import Any
 
 from app.common.components import error_texts, node_spec, node_types
 from app.common.types import SEARCH_PROVIDERS, credential_fits_provider, credential_fits_search
-from app.architect.layout import FLOW_TYPES, SUPPORT_TYPES, layout
+from app.architect.layout import layout
 from app.architect.llm_setup import resolve_installed
 from app.runtime.ollama import tag_key
+from app.tools.file_access_tool import deletes_allowed
 
 DRAFT_KEYS = ("name", "description", "tags", "nodes", "links")
 # Names the model may use instead of ids; resolved to the id field.
@@ -45,6 +46,8 @@ class Problem:
     ref: str | None = None
     key: str | None = None
     severity: str = "error"  # "error" | "hint"
+    # Values for the translated text of ``key`` besides ref (the closing dialog's risks).
+    params: dict[str, str] | None = None
 
     def as_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {"severity": self.severity, "text": self.text}
@@ -52,6 +55,8 @@ class Problem:
             out["ref"] = self.ref
         if self.key:
             out["key"] = self.key
+        if self.params:
+            out["params"] = dict(self.params)
         return out
 
 
@@ -521,6 +526,27 @@ def _credential_kind_text(node: dict[str, Any] | None, lookup: Lookup) -> str | 
     return None
 
 
+def _terminal_risks(ref: str, data: dict[str, Any]) -> list[Problem]:
+    """The closing dialog's risk for a terminal node: a shell, or programs that run code."""
+    from app.tools.terminal_tool import terminal_risk
+
+    risk, programs = terminal_risk(data)
+    names = ", ".join(programs)
+    if risk == "shell" and not programs:
+        text = f"'{ref}': unrestricted terminal runs any command; justify it to the user."
+        return [Problem(text, ref=ref, key="risk.terminal", severity="hint")]
+    if risk == "shell":
+        text = f"'{ref}': {names} is a shell, so this terminal runs any command like the unrestricted mode; justify it to the user."
+        return [Problem(text, ref=ref, key="risk.terminalShell", severity="hint", params={"programs": names})]
+    if risk == "code":
+        text = (
+            f"'{ref}': {names} run code from files in the folder (scripts, package scripts); with write access "
+            "to the folder that is as strong as the unrestricted mode; justify it to the user."
+        )
+        return [Problem(text, ref=ref, key="risk.terminalCode", severity="hint", params={"programs": names})]
+    return []
+
+
 def check(document: dict[str, Any], lookup: Lookup, refs: dict[str, str]) -> list[Problem]:
     """Validation errors of the document plus the architect's hints."""
     problems: list[Problem] = []
@@ -580,11 +606,9 @@ def check(document: dict[str, Any], lookup: Lookup, refs: dict[str, str]) -> lis
                     )
         if node["type"] == "tool":
             # Risks carry a key; the closing dialog lists them (entwurf.md, 3 step 7).
-            if data.get("kind") == "terminal" and data.get("terminalMode") == "unrestricted":
-                problems.append(
-                    Problem(f"'{ref}': unrestricted terminal runs any command; justify it to the user.", ref=ref, key="risk.terminal", severity="hint")
-                )
-            if data.get("kind") == "file_access" and data.get("allowDelete"):
+            if data.get("kind") == "terminal":
+                problems.extend(_terminal_risks(ref, data))
+            if data.get("kind") == "file_access" and deletes_allowed(data):
                 problems.append(
                     Problem(f"'{ref}': file access may delete files; justify it to the user.", ref=ref, key="risk.fileDelete", severity="hint")
                 )

@@ -26,7 +26,7 @@ def _messages(stored: dict) -> list[str]:
 
 
 def _ok_tools(monkeypatch, counter: dict | None = None) -> None:
-    def _execute(kind, *, config, args, secret=None):
+    def _execute(kind, *, config, args, secret=None, should_stop=None):
         if counter is not None:
             counter["n"] = counter.get("n", 0) + 1
         return ExecuteResult(ok=True, result={"path": args.get("path") or ".", "entries": []})

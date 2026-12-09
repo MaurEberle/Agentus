@@ -9,6 +9,7 @@ import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlparse
 
@@ -78,8 +79,17 @@ _REPO_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,80}/[A-Za-z0-9][A-Za-z0-9._
 _QUANT = re.compile(
     r"(?i)(?:IQ\d+(?:_[A-Z0-9]+)*|Q\d+(?:_[A-Z0-9]+)*|F16|FP16|BF16|FP8|FP4)"
 )
+# Ollama takes a tag of at most 80 characters ("invalid model name" beyond, 0.40.21).
+OLLAMA_TAG_MAX = 80
 _PULL = re.compile(
-    r"^hf\.co/[A-Za-z0-9][A-Za-z0-9._-]{0,80}/[A-Za-z0-9][A-Za-z0-9._-]{0,120}:[A-Za-z0-9][A-Za-z0-9._+-]{0,180}$"
+    r"^hf\.co/[A-Za-z0-9][A-Za-z0-9._-]{0,80}/[A-Za-z0-9][A-Za-z0-9._-]{0,120}:[A-Za-z0-9][A-Za-z0-9._+-]{0,79}$"
+)
+# Tags the Hugging Face registry reads as a quant scheme: "Q4_K_M", "IQ2_XS", "bf16", also
+# with a suffix ("Q4_K_M-imat", "Q4_K_XL-noPLE"). Anything else it refuses with "not a valid
+# quantization scheme" ("IQ1experts", "Qwen4-35B-A3B-SHI4"), yet it finds every file under
+# its full name, ".gguf" included (probed against six files in two repos, 2026-12-08).
+_SCHEME_TAG = re.compile(
+    r"(?i)(?:I?Q[1-8](?:_[01])?(?:_K)?(?:_(?:XXS|XS|S|M|L|XL|NL))?|F16|BF16|F32)(?:-[A-Za-z0-9]+)*"
 )
 
 # "text" is every chat model, those that also see images included; the "vision" capability
@@ -208,6 +218,19 @@ class QuantFile(ApiModel):
     size_bytes: int | None = Field(default=None, alias="sizeBytes")
     tag: str
     installed: bool = False
+    # A model split into numbered parts (-00001-of-00003.gguf); Ollama pulls one file only.
+    parts: int | None = None
+    # False when the registry has no tag for the file that Ollama takes: no quant scheme in
+    # the name and the name itself longer than a tag may be.
+    reachable: bool = True
+
+
+class CompanionFile(ApiModel):
+    """A file a model needs besides its GGUF: Qwen4 keeps its n-gram table in ``*.gguf_file``."""
+
+    path: str
+    filename: str
+    size_bytes: int | None = Field(default=None, alias="sizeBytes")
 
 
 class HubFilesResponse(ApiModel):
@@ -235,6 +258,8 @@ class HubFilesResponse(ApiModel):
     installable: bool = False
     reason: str | None = None
     quants: list[QuantFile] = Field(default_factory=list)
+    # Files the model needs besides its GGUF; Agentus downloads one and joins it (analysis 2026-12-08).
+    companions: list[CompanionFile] = Field(default_factory=list)
     message_key: str | None = Field(default=None, alias="messageKey")
     retry_after: int | None = Field(default=None, alias="retryAfter")
 
@@ -405,6 +430,161 @@ def quant_token(filename: str) -> str:
         stem = stem[: -len(".gguf")]
     found = _QUANT.findall(stem)
     return found[-1] if found else stem
+
+
+def pull_tag(filename: str, labels: list[str]) -> str:
+    """The tag Ollama pulls a repo file by: its quant scheme if that names this file alone,
+    else the full file name. ``labels`` are the ``pull_label`` of every file in the repo."""
+    label = pull_label(filename)
+    if _SCHEME_TAG.fullmatch(label) and labels.count(label) == 1:
+        return label
+    return filename.rsplit("/", 1)[-1]
+
+
+def pull_label(filename: str) -> str:
+    """The tag the Hugging Face registry knows a file by: from its quant to the end of the name.
+
+    ``…-Q4_K_M-imat.gguf`` is ``Q4_K_M-imat``; ``Q4_K_M`` alone is refused there with
+    "The specified tag is not available" (DavidAU repos, analysis 2026-12-08).
+    """
+    stem = filename.rsplit("/", 1)[-1]
+    if stem.lower().endswith(".gguf"):
+        stem = stem[: -len(".gguf")]
+    found = list(_QUANT.finditer(stem))
+    return stem[found[-1].start() :] if found else stem
+
+
+_MANIFEST_ACCEPT = {"Accept": "application/vnd.docker.distribution.manifest.v2+json"}
+# The GGUF header (metadata, tokenizer, tensor list) is read up to here: 13 MB for a 35B
+# Qwen4 with its vocabulary; a header that does not end by then stays unchecked.
+_HEADER_LIMIT = 64 * 1024 * 1024
+
+
+def _model_layer(manifest: Any) -> str | None:
+    """The sha256 (hex) of the model file in a registry manifest."""
+    layers = manifest.get("layers") if isinstance(manifest, dict) else None
+    for layer in layers if isinstance(layers, list) else []:
+        if isinstance(layer, dict) and layer.get("mediaType") == "application/vnd.ollama.image.model":
+            digest = layer.get("digest")
+            if isinstance(digest, str) and digest.startswith("sha256:"):
+                return digest[len("sha256:") :].lower()
+    return None
+
+
+_SHARD = re.compile(r"(?i)-(\d{5})-of-(\d{5})\.gguf$")
+COMPANION_SUFFIX = ".gguf_file"
+
+
+def shard_part(path: str) -> tuple[int, int] | None:
+    """``(part, parts)`` of a split GGUF (``-00001-of-00002.gguf``), else None."""
+    found = _SHARD.search(path or "")
+    return (int(found.group(1)), int(found.group(2))) if found else None
+
+
+# The n-gram table also comes as a plain GGUF beside "backbone" files that lack it
+# (ShoggothAnalytics/Qwen4-35B-A3B-variable-GGUF: "Qwen4-35B-A3B-ple-IQ4_NL.gguf", one tensor).
+_TABLE_NAME = re.compile(r"(?i)(?:^|[-_.])(?:ple|n-?gram|engram)(?:[-_.]|$)")
+
+
+def companion_file(path: str, arch: str | None = None) -> bool:
+    """A second file of a model that only llama-server loads directly (``--ple``).
+
+    A plain ``.gguf`` counts by its name only in a Qwen4 repo: elsewhere "Engram" may name a model.
+    """
+    name = (path or "").rsplit("/", 1)[-1].lower()
+    if "imatrix" in name or "mmproj" in name:
+        return False  # unsloth keeps its importance matrix as "imatrix_unsloth.gguf_file"
+    if name.endswith(COMPANION_SUFFIX):
+        return True
+    qwen4 = (arch or "").lower().startswith("qwen4")
+    return qwen4 and name.endswith(".gguf") and _TABLE_NAME.search(name[: -len(".gguf")]) is not None
+
+
+class _ChunkReader:
+    """``read(n)`` over a download, for the GGUF header parser."""
+
+    def __init__(self, chunks) -> None:
+        self.chunks = iter(chunks)
+        self.buffer = bytearray()
+        self.pos = 0
+
+    def read(self, count: int) -> bytes:
+        while len(self.buffer) - self.pos < count:
+            chunk = next(self.chunks, None)
+            if chunk is None:
+                break
+            del self.buffer[: self.pos]  # once per chunk, not per read: the tokenizer is many small strings
+            self.pos = 0
+            self.buffer += chunk
+        data = bytes(self.buffer[self.pos : self.pos + count])
+        self.pos += len(data)
+        return data
+
+
+def _remote_header(http, blob_url: str):
+    """The GGUF header of a registry blob, read as far as the tensor list; None if unreadable."""
+    from app.llm.gguf_merge import GgufError, parse_header
+
+    headers = {"Range": f"bytes=0-{_HEADER_LIMIT - 1}"}
+    with http.stream("GET", blob_url, headers=headers, follow_redirects=True) as response:
+        if response.status_code not in {200, 206}:
+            return None
+        try:
+            return parse_header(_ChunkReader(response.iter_bytes(1 << 20)))
+        except GgufError:
+            return None
+
+
+@dataclass(frozen=True)
+class PullCheck:
+    """What the registry and the file's header tell before a pull; None where nothing is known."""
+
+    problem: str | None = None  # an error key: the pull would fail or the model never load
+    needs_table: bool | None = None  # a Qwen4 file without its n-gram table (llama-server --ple)
+
+
+def remote_model_header(model: str):
+    """Ask the registry before a pull: (error key, GGUF header), either None when not known.
+
+    A tag it does not know is ``models.pull.tagMissing``. On Hugging Face the header of the
+    file the tag stands for is read too: a GGUF made for another engine is
+    ``models.pull.notLlamaCpp``; it downloads in full and never loads.
+    """
+    from app.llm.blobs import manifest_url
+    from app.llm.gguf_merge import llama_cpp_layout
+
+    url = manifest_url(model)
+    if not url:
+        return None, None
+    try:
+        with client(timeout_sec=15.0) as http:
+            response = http.get(url, headers=_MANIFEST_ACCEPT)
+            if response.status_code in {400, 404}:
+                return "models.pull.tagMissing", None
+            if response.status_code != 200 or not url.startswith(f"{HUB}/v2/"):
+                return None, None
+            digest = _model_layer(response.json())
+            if digest is None:
+                return None, None
+            header = _remote_header(http, f"{url.rsplit('/manifests/', 1)[0]}/blobs/sha256:{digest}")
+    except Exception:
+        return None, None
+    if header is not None and not llama_cpp_layout(header):
+        return "models.pull.notLlamaCpp", header
+    return None, header
+
+
+def pull_check(model: str) -> PullCheck:
+    """``remote_model_header`` for the queue; ``needs_table``: a Qwen4 file without its table."""
+    from app.llm.ple import table_state
+
+    problem, header = remote_model_header(model)
+    if problem:
+        return PullCheck(problem=problem)
+    if header is None:
+        return PullCheck()
+    state = table_state(header)
+    return PullCheck(needs_table=bool(state and state.needs_table))
 
 
 def keep_hub_row(row: dict[str, Any], pipelines: tuple[str, ...]) -> bool:
@@ -898,27 +1078,40 @@ def repo_files(repo_id: str) -> HubFilesResponse:
     likes = info.get("likes")
     storage = info.get("usedStorage")
     rows = tree if isinstance(tree, list) else []
-    files: list[tuple[str, str, int | None]] = []
+    files: list[tuple[str, str, int | None, int | None]] = []
+    companions: list[CompanionFile] = []
     for row in rows:
         if not isinstance(row, dict):
             continue
         path = row.get("path") or row.get("rfilename")
-        if not isinstance(path, str) or not keep_weight_file(path):
+        if not isinstance(path, str):
             continue
-        files.append((path.rsplit("/", 1)[-1], path, _file_size(row)))
-    tokens = [quant_token(name) for name, _, _ in files]
+        if companion_file(path, arch if isinstance(arch, str) else None):
+            companions.append(CompanionFile(path=path, filename=path.rsplit("/", 1)[-1], size_bytes=_file_size(row)))
+            continue
+        if not keep_weight_file(path):
+            continue
+        shard = shard_part(path)
+        if shard is not None and shard[0] > 1:
+            continue  # the later parts belong to part 1, which stands for the model
+        files.append((path.rsplit("/", 1)[-1], path, _file_size(row), shard[1] if shard else None))
+    tokens = [quant_token(name) for name, *_ in files]
+    labels = [pull_label(name) for name, *_ in files]
     installed = _installed_keys()
     quants: list[QuantFile] = []
-    for (filename, _path, size), token in zip(files, tokens, strict=True):
-        label = token if tokens.count(token) == 1 else filename
-        tag = f"hf.co/{repo}:{label}"
+    for (filename, _path, size, parts), token in zip(files, tokens, strict=True):
+        name = pull_tag(filename, labels)
+        reachable = len(name) <= OLLAMA_TAG_MAX
+        tag = f"hf.co/{repo}:{name}"
         quants.append(
             QuantFile(
                 quant=token,
                 filename=filename,
                 size_bytes=size,
                 tag=tag,
-                installed=tag_key(tag) in installed,
+                installed=reachable and tag_key(tag) in installed,
+                parts=parts,
+                reachable=reachable,
             )
         )
     quants.sort(key=lambda item: ((item.quant or "").lower() != "q4_k_m", item.quant.lower()))
@@ -954,4 +1147,5 @@ def repo_files(repo_id: str) -> HubFilesResponse:
         installable=installable,
         reason=reason,
         quants=quants,
+        companions=companions,
     )

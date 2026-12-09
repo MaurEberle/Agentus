@@ -19,6 +19,7 @@ from app.runtime.ollama import (
     parse_block_count,
     tag_key,
 )
+from app.common.numbers import positive_int as _positive_int
 
 _MIB = 1024 * 1024
 _ELEM_BYTES = 2  # llama.cpp default KV is f16
@@ -57,16 +58,9 @@ class VramProfile:
     leading_dense_blocks: int | None = None
     expert_layers: int | None = None
     projector_bytes: int = 0
-
-
-def _positive_int(value: object) -> int | None:
-    if isinstance(value, bool) or value is None:
-        return None
-    if isinstance(value, int) and value > 0:
-        return value
-    if isinstance(value, float) and value > 0:
-        return int(value)
-    return None
+    # Weights llama.cpp keeps in system RAM whatever the offload: Qwen4's n-gram table
+    # (11.5 to 41 GB once joined into the file). Not part of ``weight_bytes``.
+    host_bytes: int = 0
 
 
 def _is_list(value: object) -> bool:
@@ -637,7 +631,7 @@ def fit_moe(profile: VramProfile, *, num_ctx: int, pool_bytes: int) -> MoeFit | 
     if usable <= 0:
         return MoeFit(
             gpu_bytes=0,
-            ram_bytes=non_expert + routed,
+            ram_bytes=non_expert + routed + profile.host_bytes,
             experts_on_gpu=0,
             expert_layers=expert_layers,
             attention_layers_on_gpu=0,
@@ -665,7 +659,7 @@ def fit_moe(profile: VramProfile, *, num_ctx: int, pool_bytes: int) -> MoeFit | 
     elif experts_on < cap and up > 0 and room - expert_on_gpu >= up:
         expert_on_gpu += up
     non_total = profile.non_expert_bytes or 0
-    ram_bytes = max(0, non_total - weights) + max(0, routed - expert_on_gpu)
+    ram_bytes = max(0, non_total - weights) + max(0, routed - expert_on_gpu) + profile.host_bytes
     overhead = _COMPUTE_RESERVE + _PS_OVERHEAD
     return MoeFit(
         gpu_bytes=weights + kv + overhead + expert_on_gpu,
@@ -756,4 +750,24 @@ def vram_profile(tag: str, *, base_url: str | None = None) -> VramProfile | None
     payload = _fetch_show(name, base_url=base_url)
     if payload is None:
         return None
-    return parse_vram_profile(payload, _size_bytes(name, base_url=base_url))
+    size = _size_bytes(name, base_url=base_url)
+    host = _table_bytes(payload)
+    if host and size and size > host:
+        # The joined n-gram table stays in RAM; on the GPU side it would cost a whole
+        # expert share of a 35B-A3B (2026-12-08).
+        profile = parse_vram_profile(payload, size - host)
+        return replace(profile, host_bytes=host) if profile is not None else None
+    return parse_vram_profile(payload, size)
+
+
+def _table_bytes(payload: dict[str, Any]) -> int:
+    info = payload.get("model_info")
+    if not isinstance(info, dict) or not any(str(key).endswith(".ple.ngram_size") for key in info):
+        return 0
+    try:
+        from app.llm.ple import local_table_state
+
+        state = local_table_state(payload)
+    except Exception:
+        return 0
+    return state.size_bytes if state is not None and state.size_bytes else 0

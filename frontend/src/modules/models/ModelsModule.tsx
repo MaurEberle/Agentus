@@ -22,7 +22,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { WidthGrip } from '@/modules/monitoring/PaneGrips';
 import { formatBytes, formatDateTime } from '@/lib/format';
-import { formatParameters, modelLabel } from '@/lib/modelName';
+import { formatParameters, modelLabel, parameterCountLabel } from '@/lib/modelName';
 import { applyTagEdit, matchesTags, parseTagTokens, sharedTagList, type TagMatch } from '@/lib/tags';
 import { cn } from '@/lib/utils';
 import { installedModelsQuery, saveModelTags } from '@/modules/models/api';
@@ -31,6 +31,7 @@ import { HubPane } from '@/modules/models/HubPane';
 import { DetailHero, DetailSection, ExternalLink, FeatureBadge, KeyFacts } from '@/modules/models/ModelDetailParts';
 import type { InstalledModel, ModelKind } from '@/modules/models/model';
 import { invalidateHubFiles, useModelsUi } from '@/modules/models/store';
+import { TableRepair } from '@/modules/models/TableChoice';
 
 const KINDS: ModelKind[] = ['embedding', 'image', 'moe', 'normal'];
 
@@ -265,12 +266,14 @@ function InstalledPane() {
                             {[
                               item.sizeBytes ? formatBytes(item.sizeBytes, i18n.language) : '',
                               item.parameterSize,
+                              item.tableParameters ? t('models.table.plus', { size: parameterCountLabel(item.tableParameters) }) : '',
                               item.quantization,
                               item.vision ? t('models.badges.vision') : '',
                               item.tools ? t('models.badges.tools') : '',
                               item.thinking ? t('models.badges.thinking') : '',
                             ].filter(Boolean).join(' · ')}
                           </span>
+                          {item.needsTable ? <span className="text-xs text-destructive">{t('models.table.missingShort')}</span> : null}
                         </button>
                       </li>
                     ))}
@@ -380,7 +383,14 @@ function DetailPane({ item }: { item: InstalledModel | null }) {
       >
         <KeyFacts
           items={[
-            { label: t('models.detail.parameters'), value: formatParameters(item.parameterSize) },
+            {
+              label: t('models.detail.parameters'),
+              // As Hugging Face counts the model, plus the n-gram table joined into the file.
+              value:
+                [formatParameters(item.parameterSize), item.tableParameters ? parameterCountLabel(item.tableParameters) : null]
+                  .filter(Boolean)
+                  .join(' + ') || null,
+            },
             { label: t('models.detail.size'), value: item.sizeBytes ? formatBytes(item.sizeBytes, i18n.language) : null },
             { label: t('models.detail.context'), value: item.contextLength ? number.format(item.contextLength) : null },
             { label: t('models.detail.quant'), value: item.quantization },
@@ -388,6 +398,7 @@ function DetailPane({ item }: { item: InstalledModel | null }) {
         />
       </DetailHero>
       <div className="grid gap-4 p-4">
+        {item.needsTable ? <TableRepair item={item} /> : null}
         <DetailSection
           title={t('models.detail.groupArchitecture')}
           rows={[
@@ -396,6 +407,14 @@ function DetailPane({ item }: { item: InstalledModel | null }) {
             [t('models.detail.layers'), item.blockCount ? number.format(item.blockCount) : null],
             [t('models.detail.experts'), item.expertCount ? number.format(item.expertCount) : null],
             [t('models.detail.embedding'), item.embeddingLength ? number.format(item.embeddingLength) : null],
+            [
+              t('models.table.row'),
+              item.needsTable
+                ? t('models.table.missing')
+                : item.tableParameters
+                  ? t('models.table.inRam', { size: parameterCountLabel(item.tableParameters) })
+                  : null,
+            ],
             [t('models.detail.format'), item.format],
           ]}
         />

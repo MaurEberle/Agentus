@@ -112,7 +112,7 @@ def test_knowledge_index_is_visible_while_starting(client: TestClient, tmp_path,
     patch_settings(AppSettingsPatch(active_network_id="net-1"))
     seen: dict[str, object] = {}
 
-    def _index(network_id, node, *, data_dir, force=False, on_progress=None):
+    def _index(network_id, node, *, data_dir, force=False, on_progress=None, should_stop=None):
         del network_id, data_dir, force
         if on_progress:
             on_progress("read", {})

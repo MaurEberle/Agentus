@@ -52,6 +52,16 @@ export function formatParameters(raw: string | undefined): string | null {
   return `${shown}${match[2].toUpperCase()}`;
 }
 
+/** "20.5B" for 20,480,458,752 weights, in the style Ollama writes parameter sizes. */
+export function parameterCountLabel(count: number): string | null {
+  if (!Number.isFinite(count) || count <= 0) return null;
+  const units: [number, string][] = [[1e12, 'T'], [1e9, 'B'], [1e6, 'M'], [1e3, 'K']];
+  for (const [scale, unit] of units) {
+    if (count >= scale) return formatParameters(`${(count / scale).toFixed(1)}${unit}`);
+  }
+  return String(count);
+}
+
 /** Publisher in dropdowns. The stored id, when the visible name dropped :latest. */
 export function modelHover(label: ModelLabel): string | undefined {
   if (label.publisher) return label.publisher;

@@ -25,6 +25,27 @@ class _SpaRoute(APIRoute):
         return super().matches(scope)
 
 
+# A second wall behind MarkdownView, which renders no HTML and loads remote images on a
+# click only: no foreign or inline scripts, no connections but the app's own API.
+# 'unsafe-eval': pywebview builds its JS bridge (window.pywebview.api) with new Function.
+# img-src https: model cards and images the user chose to load come from any host.
+# 'unsafe-inline' styles: the boot splash and sonner insert <style> elements.
+CONTENT_SECURITY_POLICY = "; ".join(
+    (
+        "default-src 'self'",
+        "script-src 'self' 'unsafe-eval'",
+        "style-src 'self' 'unsafe-inline'",
+        "img-src 'self' data: blob: https:",
+        "font-src 'self' data:",
+        "connect-src 'self'",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+    )
+)
+
+
 def resolve_static_dir() -> Path | None:
     return static_dir()
 
@@ -57,6 +78,7 @@ def mount_spa(app: FastAPI) -> None:
             response = await static.get_response("index.html", request.scope)
         if "text/html" in (response.headers.get("content-type") or ""):
             response.headers["Cache-Control"] = "no-store"
+            response.headers["Content-Security-Policy"] = CONTENT_SECURITY_POLICY
         return response
 
     router = APIRouter(route_class=_SpaRoute)

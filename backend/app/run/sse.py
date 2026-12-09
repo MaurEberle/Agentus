@@ -11,23 +11,31 @@ _subscribers: list[queue.Queue] = []
 _lock = threading.Lock()
 
 
+def _offer(q: queue.Queue, item: tuple[str, dict[str, Any]]) -> None:
+    """Put ``item``; a full queue drops its oldest events instead.
+
+    Analysis 2026-12-07 (E3): the size check and the put were two steps. Two threads
+    publishing into a nearly full queue raised queue.Full, and that subscriber was
+    dropped as dead: its stream sent only pings from then on and the page showed
+    "disconnected" for good. A slow client now misses old events, it is not cut off.
+    """
+    for _ in range(4):
+        try:
+            q.put_nowait(item)
+            return
+        except queue.Full:
+            try:
+                q.get_nowait()
+            except queue.Empty:
+                pass
+
+
 def publish(event: str, data: dict[str, Any]) -> None:
     payload = mask_obj(data)
-    dead: list[queue.Queue] = []
     with _lock:
         subscribers = list(_subscribers)
     for q in subscribers:
-        try:
-            if q.maxsize and q.qsize() >= SSE_QUEUE_MAX:
-                try:
-                    q.get_nowait()
-                except queue.Empty:
-                    pass
-            q.put_nowait((event, payload))
-        except Exception:
-            dead.append(q)
-    for q in dead:
-        unsubscribe(q)
+        _offer(q, (event, payload))
 
 
 def subscribe() -> queue.Queue:

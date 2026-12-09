@@ -8,6 +8,8 @@ read in, create or change run on the user's click (E-5, E-6).
 from __future__ import annotations
 
 import copy
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 from app.architect import session as sessions
@@ -24,6 +26,13 @@ _PROMPT_TYPES = frozenset({"agent", "orchestrator"})
 
 
 # --- session helpers -------------------------------------------------------------------------------
+
+
+@contextmanager
+def idle(session_id: str) -> Iterator[store.ArchitectSessionRow]:
+    """The idle session under its row lock, for a read, change and save (analysis 2026-12-07, E2)."""
+    with sessions.session_lock(session_id):
+        yield idle_session(session_id)
 
 
 def idle_session(session_id: str) -> store.ArchitectSessionRow:

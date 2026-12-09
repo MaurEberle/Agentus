@@ -22,6 +22,7 @@ import { RunHeader } from '@/modules/monitoring/run-header/RunHeader';
 import { useMonitoringStore } from '@/modules/monitoring/store';
 import { HeightGrip, SplitRow, WidthGrip, paneColStyle, useMonitoringPanes } from '@/modules/monitoring/PaneGrips';
 import { moduleCardClass } from '@/modules/moduleCard';
+import { chatAttentionClass, useChatWaiting } from '@/modules/monitoring/chat/chatWaiting';
 
 export function MonitoringModule() {
   const { t } = useTranslation();
@@ -45,6 +46,7 @@ export function MonitoringModule() {
   const wide = useMediaQuery('(min-width: 768px)');
 
   const chat = hasChatInput(run?.graph);
+  const waiting = useChatWaiting(run, serviceStatus);
   const empty = !run;
   const dimmed = serviceStatus === 'disconnected' || serviceStatus === 'stopping';
   const indexingName = indexingNodeName(run);
@@ -56,6 +58,11 @@ export function MonitoringModule() {
   useEffect(() => {
     hintMonitoringTab(tab);
   }, [tab]);
+
+  // At the start of a run the chat is where the user has to act: show it.
+  useEffect(() => {
+    if (waiting === 'input' && chat) setTab('chat');
+  }, [waiting, chat, setTab]);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -102,12 +109,12 @@ export function MonitoringModule() {
           <RunHeader run={run} serviceStatus={serviceStatus} />
           {resources || !run.archived ? <ResourcesPanel resources={resources} dimmed={dimmed} /> : null}
           <div className="flex w-full min-w-0 flex-col">
-            <Card className={moduleCardClass} style={{ height: panes.chatH }}>
+            <Card className={cn(moduleCardClass, chatAttentionClass(waiting))} style={{ height: panes.chatH }}>
               <div className="flex gap-1 border-b px-2 pt-2" role="tablist" aria-label={t('monitoring.tabs.chat')}>
                 {chat ? (
                   <TabButton
                     active={tab === 'chat'}
-                    waiting={Boolean(waitAsk)}
+                    waiting={Boolean(waitAsk) || waiting !== null}
                     waitingLabel={t('shell.waitAsk')}
                     onClick={() => setTab('chat')}
                   >

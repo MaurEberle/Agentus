@@ -55,11 +55,12 @@ export function createSseHandle(): MonitoringHandle {
   let pollTimer: number | null = null;
   let retry = 1000;
   let reconnectTimer: number | null = null;
+  // Set only by what the server sends (events, a successful poll): the adapter's own
+  // "disconnected" kept the watchdog quiet before (F13).
   let lastEventAt = Date.now();
   let watchdog: number | null = null;
 
   const emit = (evt: MonitoringEvent) => {
-    lastEventAt = Date.now();
     if (evt.type === 'service') snapshot.serviceStatus = evt.serviceStatus;
     if (evt.type === 'run' && evt.run.runId) {
       snapshot.run = { ...(snapshot.run ?? (evt.run as RunSnapshot)), ...evt.run } as RunSnapshot;
@@ -82,6 +83,7 @@ export function createSseHandle(): MonitoringHandle {
     const pull = async () => {
       try {
         const run = await apiFetch<RunSnapshot | null>('/run');
+        lastEventAt = Date.now();
         if (run) {
           emit({ type: 'run', run });
           if (run.serviceStatus) {
@@ -113,6 +115,7 @@ export function createSseHandle(): MonitoringHandle {
       for (const name of names) {
         es.addEventListener(name, (event) => {
           retry = 1000;
+          lastEventAt = Date.now();
           const parsed = parseEvent(name, (event as MessageEvent<string>).data);
           if (parsed) emit(parsed);
         });
@@ -144,8 +147,14 @@ export function createSseHandle(): MonitoringHandle {
   const startWatchdog = () => {
     if (watchdog !== null) return;
     watchdog = window.setInterval(() => {
-      if (Date.now() - lastEventAt > 20_000 && snapshot.serviceStatus !== 'stopped') {
-        emit({ type: 'service', serviceStatus: 'disconnected' });
+      if (Date.now() - lastEventAt <= 20_000 || snapshot.serviceStatus === 'stopped') return;
+      emit({ type: 'service', serviceStatus: 'disconnected' });
+      // A run sends resources every 1.5 s. An open stream that stays silent lost its
+      // subscription on the server (E3): only pings came, and the page stayed
+      // "disconnected" for good. Open a new one; a closed stream has its own retry.
+      if (source !== null && source.readyState === EventSource.OPEN && listeners.size > 0) {
+        lastEventAt = Date.now();
+        connect();
       }
     }, 5000);
   };

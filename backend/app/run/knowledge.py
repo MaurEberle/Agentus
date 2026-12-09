@@ -113,7 +113,7 @@ def _path_parts(path: Path) -> list[str]:
 
 def source_block_reason(source_path: str, data_dir: str) -> str | None:
     """``path``, ``corpus``, or ``data`` when the folder must not be indexed."""
-    from app.tools.file_access_tool import is_forbidden_root
+    from app.tools.sandbox import is_forbidden_root
 
     raw = (source_path or "").strip()
     if not raw:
@@ -142,7 +142,7 @@ def _same_source(stored: str | None, source: str) -> bool:
     return left is not None and left == right
 
 
-def _safe_files(root: Path, data_dir: str) -> list[Path]:
+def _safe_files(root: Path, data_dir: str, should_stop: Callable[[], bool] | None = None) -> list[Path]:
     try:
         source_root = Path(os.path.realpath(root))
     except OSError:
@@ -153,7 +153,10 @@ def _safe_files(root: Path, data_dir: str) -> list[Path]:
         return []
     data = _resolved_dir(data_dir)
     out: list[Path] = []
-    for path in source_root.rglob("*"):
+    for count, path in enumerate(source_root.rglob("*")):
+        # A large folder takes long to walk; Stop ends it (analysis 2026-12-07, E1).
+        if should_stop is not None and count % 200 == 0 and should_stop():
+            return []
         if not path.is_file():
             continue
         try:
@@ -229,7 +232,9 @@ def index_node(
     data_dir: str,
     force: bool = False,
     on_progress: Callable[[str, dict[str, Any]], None] | None = None,
-) -> Literal["ready", "error"]:
+    should_stop: Callable[[], bool] | None = None,
+) -> Literal["ready", "error", "cancelled"]:
+    """``should_stop``: the run's Stop. "cancelled" leaves the stored index as it was."""
     from app.runtime.embeddings import embed
 
     def tell(phase: str, **payload: Any) -> None:
@@ -244,7 +249,9 @@ def index_node(
         _mark_index_error(network_id, node.id, source, model)
         return "error"
     root = Path(os.path.realpath(source))
-    files = sorted(_safe_files(root, data_dir), key=lambda item: item.as_posix())
+    files = sorted(_safe_files(root, data_dir, should_stop), key=lambda item: item.as_posix())
+    if should_stop is not None and should_stop():
+        return "cancelled"
     if len(files) > MAX_INDEX_FILES:
         log.warning("knowledge folder %s has %s files; indexing %s", source, len(files), MAX_INDEX_FILES)
         tell("limit", files=len(files), max=MAX_INDEX_FILES)
@@ -276,6 +283,8 @@ def index_node(
     saw_oversized = False
     saw_readable = False
     for path in files:
+        if should_stop is not None and should_stop():
+            return "cancelled"
         if _too_large(path):
             saw_oversized = True
             continue
@@ -342,9 +351,12 @@ def index_node(
                 model=model,
                 provider=provider,  # type: ignore[arg-type]
                 credential_id=credential_id,
-            )
+            ),
+            should_stop=should_stop,
         )
     except Exception as exc:
+        if should_stop is not None and should_stop():
+            return "cancelled"
         # M22: the reason used to be lost; the run log only said "failed".
         key = _error_key(exc)
         log.warning("knowledge embedding failed node=%s model=%s key=%s", node.id, model, key, exc_info=True)
@@ -357,7 +369,9 @@ def index_node(
         return "error"
     if reused and reused[0].dimension and result.dimension != reused[0].dimension:
         # Same model, other vector size (model replaced under the same name): no mixing.
-        return index_node(network_id, node, data_dir=data_dir, force=True, on_progress=on_progress)
+        return index_node(
+            network_id, node, data_dir=data_dir, force=True, on_progress=on_progress, should_stop=should_stop
+        )
     chunks = [
         RagChunk(
             id=str(uuid.uuid4()),

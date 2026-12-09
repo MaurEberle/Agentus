@@ -391,6 +391,11 @@ def _terminal_block(title: str, data: dict, files: FileReach | None = None) -> s
         )
         lines.append("Programs: " + ", ".join(programs) + ".")
         lines.append("A program that is not in that list is rejected.")
+        if any(name.lower() == "git" for name in programs):
+            lines.append(
+                "git runs without hooks, aliases and git config; help, submodule and options that start "
+                "other programs (-p, --upload-pack, --receive-pack, --exec, -x) are rejected."
+            )
         # Before any mistake: what to use instead of the usual shell habits (Coder_Team run, 2026-11-20).
         lines.extend(alternatives(programs, root, files))
     # Coder_Team run 2026-11-22: the agent started "npm run dev" to look at its page and,

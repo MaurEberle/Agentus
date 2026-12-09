@@ -29,11 +29,6 @@ export function sanitizeDocument(doc: AgentNetworkDocument): AgentNetworkDocumen
   );
 }
 
-export function exportDocument(doc: AgentNetworkDocument): AgentNetworkDocument & { exportedAt: string } {
-  const clean = sanitizeDocument(doc);
-  return { ...clean, exportedAt: new Date().toISOString() };
-}
-
 export function duplicateNodes(
   nodes: GraphNode[],
   edges: GraphEdge[],

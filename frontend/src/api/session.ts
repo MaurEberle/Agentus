@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ApiError, apiFetch, queryClient } from '@/api/client';
-import type { NetworkOption, SessionDto, StartRunResponse, StopRunResponse } from '@/api/types';
+import type { SessionDto, StartRunResponse, StopRunResponse } from '@/api/types';
 import i18n from '@/i18n';
 import { notify } from '@/lib/notifications';
 import { GRAPH_ERROR_TEXT } from '@/lib/validationText';
@@ -73,10 +73,6 @@ function notifyStartError(error: unknown) {
 
 export async function getSession(): Promise<SessionDto> {
   return apiFetch<SessionDto>('/session');
-}
-
-export async function listNetworks(): Promise<{ items: NetworkOption[] }> {
-  return listNetworkSummaries();
 }
 
 export async function selectActiveNetwork(networkId: string | null) {

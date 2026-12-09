@@ -110,12 +110,3 @@ export function zipStore(files: Array<{ name: string; data: Uint8Array }>): Blob
   ]);
   return blobFromBytes(concat([...locals, central, end]), 'application/zip');
 }
-
-export function downloadBlob(filename: string, blob: Blob) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(url);
-}

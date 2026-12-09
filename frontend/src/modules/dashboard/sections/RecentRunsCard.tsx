@@ -9,9 +9,9 @@ import { formatRelative } from '@/lib/relativeTime';
 import {
   durationMs,
   formatDuration,
-  outcomeBadgeVariant,
   type RunSummary,
 } from '@/modules/dashboard/model';
+import { outcomeBadgeVariant } from '@/modules/history/model/format';
 import { moduleCardBodyClass, moduleCardClass } from '@/modules/moduleCard';
 
 export function RecentRunsCard({

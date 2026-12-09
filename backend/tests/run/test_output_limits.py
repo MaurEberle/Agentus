@@ -169,7 +169,7 @@ def test_cut_off_reasoning_is_discarded_and_followed_by_a_nudge(monkeypatch, api
 
     monkeypatch.setattr(
         "app.run.turn_runtime.tools_execute.execute_first_party",
-        lambda kind, *, config, args, secret=None: ExecuteResult(ok=True, result={"path": "a.txt", "bytes": 1}),
+        lambda kind, *, config, args, secret=None, should_stop=None: ExecuteResult(ok=True, result={"path": "a.txt", "bytes": 1}),
     )
     seen: list[list[ChatMessage]] = []
 

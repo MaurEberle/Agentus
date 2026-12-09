@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from app.tools.models import ExecuteResult
-from app.tools.sandbox import configured_root, is_forbidden_root, tool_fail
+from app.tools.sandbox import configured_root, tool_fail
 
 FILE_ACTION_ORDER = (
     "list",
@@ -82,6 +82,8 @@ def run(config: dict[str, Any] | None, args: dict[str, Any] | None) -> ExecuteRe
     target, err = _resolve(root, single)
     if err or target is None:
         return _fail(err or "tools.fileAccess.invalidPath")
+    if action in WRITE_ACTIONS | DELETE_ACTIONS and touches_git_dir(root, target):
+        return _fail("tools.fileAccess.gitDir")
 
     encoding = str(raw_args.get("encoding") or "utf-8").strip().lower() or "utf-8"
     if encoding not in ENCODINGS:
@@ -130,6 +132,27 @@ def _chosen_actions(cfg: dict[str, Any]) -> set[str] | None:
     if not isinstance(raw, list):
         return None
     return {str(item) for item in raw if str(item) in ACTIONS}
+
+
+def deletes_allowed(cfg: dict[str, Any]) -> bool:
+    """Whether the node may delete, as ``run`` decides it: an unset allowDelete means yes."""
+    value = cfg.get("allowDelete")
+    chosen = _chosen_actions(cfg)
+    return (value is None or bool(value)) and (chosen is None or "delete" in chosen)
+
+
+def touches_git_dir(root: Path, path: Path) -> bool:
+    """A path in a .git folder below the root (or a .git file).
+
+    Hooks and config there make git run commands; the terminal's git relies on the
+    agent not being able to write them (analysis 2026-12-07).
+    """
+    try:
+        parts = path.relative_to(root).parts
+    except ValueError:
+        return False
+    # Windows drops trailing dots and spaces: ".git." is ".git".
+    return any(part.rstrip(". ").lower() == ".git" for part in parts)
 
 
 _fail = tool_fail
@@ -532,6 +555,8 @@ def _move(root: Path, source: Path, destination: str) -> ExecuteResult:
     dest, err = _resolve(root, destination)
     if err or dest is None:
         return _fail(err or "tools.fileAccess.invalidPath")
+    if touches_git_dir(root, dest):
+        return _fail("tools.fileAccess.gitDir")
     if dest == root or dest == source:
         return _fail("tools.fileAccess.invalidPath")
     if dest.exists():

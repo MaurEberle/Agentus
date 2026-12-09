@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatRelative } from '@/lib/relativeTime';
-import { serviceBadgeVariant } from '@/modules/dashboard/model';
+import { serviceBadgeVariant } from '@/modules/monitoring/model/format';
 import { moduleCardBodyClass, moduleCardClass } from '@/modules/moduleCard';
 import { useAppStore } from '@/store';
 

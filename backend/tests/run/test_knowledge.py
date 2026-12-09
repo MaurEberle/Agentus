@@ -65,7 +65,7 @@ def test_ready_index_does_not_reread(monkeypatch, api_env, tmp_path) -> None:
     init()
     calls = {"n": 0}
 
-    def _embed(req):
+    def _embed(req, **_kwargs):
         calls["n"] += 1
         return EmbedResult(vectors=[[0.1, 0.2] for _ in req.texts], dimension=2, model=req.model)
 
@@ -109,7 +109,7 @@ def test_index_uses_node_embedding_settings(monkeypatch, api_env) -> None:
     init()
     captured: list[EmbedRequest] = []
 
-    def _embed(req: EmbedRequest) -> EmbedResult:
+    def _embed(req: EmbedRequest, **_kwargs) -> EmbedResult:
         captured.append(req)
         return EmbedResult(
             vectors=[[0.1, 0.2] for _ in req.texts],
@@ -158,7 +158,7 @@ def test_index_outside_data_dir(monkeypatch, api_env, tmp_path) -> None:
     init()
     captured: list[EmbedRequest] = []
 
-    def _embed(req: EmbedRequest) -> EmbedResult:
+    def _embed(req: EmbedRequest, **_kwargs) -> EmbedResult:
         captured.append(req)
         return EmbedResult(
             vectors=[[0.1, 0.2] for _ in req.texts],
@@ -206,7 +206,7 @@ def test_index_reads_office_html_json_csv_and_code(monkeypatch, api_env, tmp_pat
 
     init()
 
-    def _embed(req):
+    def _embed(req, **_kwargs):
         return EmbedResult(vectors=[[0.1, 0.2] for _ in req.texts], dimension=2, model=req.model)
 
     monkeypatch.setattr("app.runtime.embeddings.embed", _embed)
@@ -288,7 +288,7 @@ def _embed_counter(monkeypatch):
 
     calls = {"n": 0}
 
-    def _embed(req):
+    def _embed(req, **_kwargs):
         calls["n"] += 1
         return EmbedResult(vectors=[[0.1, 0.2] for _ in req.texts], dimension=2, model=req.model)
 
@@ -367,7 +367,7 @@ def test_vector_count_mismatch_marks_error_without_chunks(monkeypatch, api_env, 
 
     init()
 
-    def _embed(req):
+    def _embed(req, **_kwargs):
         return EmbedResult(vectors=[[0.1, 0.2]], dimension=2, model=req.model)
 
     monkeypatch.setattr("app.runtime.embeddings.embed", _embed)
@@ -503,7 +503,7 @@ def test_only_changed_files_are_embedded_again(monkeypatch, api_env, tmp_path) -
     init()
     sent: list[list[str]] = []
 
-    def _embed(req):
+    def _embed(req, **_kwargs):
         sent.append(list(req.texts))
         return EmbedResult(vectors=[[0.3, 0.4] for _ in req.texts], dimension=2, model=req.model)
 
@@ -534,7 +534,7 @@ def test_index_failure_carries_the_reason(monkeypatch, api_env, tmp_path) -> Non
 
     init()
 
-    def _embed(req):
+    def _embed(req, **_kwargs):
         raise RuntimeApiError("runtime.modelNotFound", detail="nomic-embed-text")
 
     monkeypatch.setattr("app.runtime.embeddings.embed", _embed)
@@ -562,7 +562,7 @@ def test_retrieve_reuses_loaded_vectors_until_the_index_changes(monkeypatch, api
     init()
     monkeypatch.setattr(
         "app.runtime.embeddings.embed",
-        lambda req: EmbedResult(vectors=[[1.0, 0.0] for _ in req.texts], dimension=2, model=req.model),
+        lambda req, **_kwargs: EmbedResult(vectors=[[1.0, 0.0] for _ in req.texts], dimension=2, model=req.model),
     )
     _empty_network("net-cache")
     folder = tmp_path / "notes"

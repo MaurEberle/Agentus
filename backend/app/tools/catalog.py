@@ -5,7 +5,7 @@ from typing import Any
 
 from app.tools.datetime_tool import DATE_ACTION_ORDER
 from app.tools.file_access_tool import FILE_ACTION_ORDER
-from app.tools.kinds import FIRST_PARTY_KINDS, FirstPartyKind
+from app.tools.kinds import FirstPartyKind
 from app.tools.models import CatalogGroup, CatalogTool
 
 HTTP_SCHEMA: dict[str, Any] = {
@@ -391,7 +391,3 @@ def openai_tools_for_kinds(
     return out
 
 
-def first_party_kind(kind: str) -> FirstPartyKind | None:
-    if kind in FIRST_PARTY_KINDS:
-        return kind  # type: ignore[return-value]
-    return None

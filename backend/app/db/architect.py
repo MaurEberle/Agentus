@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -109,11 +110,19 @@ def insert_session(row: ArchitectSessionRow) -> None:
         conn.execute(f"INSERT INTO architect_sessions ({', '.join(_COLUMNS)}) VALUES ({marks})", _values(row))
 
 
-def save_session(row: ArchitectSessionRow) -> None:
-    sets = ", ".join(f"{name} = ?" for name in _COLUMNS[1:])
-    values = _values(row)
+def save_session(row: ArchitectSessionRow, *, columns: Iterable[str] | None = None) -> None:
+    """Write the row; with ``columns`` only those, so a writer leaves the others' changes alone."""
+    names = _COLUMNS[1:] if columns is None else tuple(name for name in _COLUMNS[1:] if name in set(columns))
+    if not names:
+        return
+    by_name = dict(zip(_COLUMNS, _values(row), strict=True))
+    sets = ", ".join(f"{name} = ?" for name in names)
     with transaction("workspace") as conn:
-        conn.execute(f"UPDATE architect_sessions SET {sets} WHERE id = ?", (*values[1:], values[0]))
+        conn.execute(f"UPDATE architect_sessions SET {sets} WHERE id = ?", (*(by_name[name] for name in names), row.id))
+
+
+# Everything a turn of the architect writes: not the state, which Stop may change meanwhile.
+TURN_COLUMNS = tuple(name for name in _COLUMNS[1:] if name != "state")
 
 
 def get_session(session_id: str) -> ArchitectSessionRow | None:

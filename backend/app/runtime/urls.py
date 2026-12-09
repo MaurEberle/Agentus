@@ -70,15 +70,14 @@ def completions_url(
 ) -> str:
     if provider == "ollama":
         return ollama_chat_url(ollama_root, override_base)
-    return _join_api(
-        _provider_base(
-            provider,
-            ollama_root=ollama_root,
-            override_base=override_base,
-            settings_openai=settings_openai,
-        ),
-        "chat/completions",
-    )
+    return _api_url(provider, "chat/completions", ollama_root, override_base, settings_openai)
+
+
+def _api_url(
+    provider: Provider, path: str, ollama_root: str, override_base: str | None, settings_openai: str | None
+) -> str:
+    base = _provider_base(provider, ollama_root=ollama_root, override_base=override_base, settings_openai=settings_openai)
+    return _join_api(base, path)
 
 
 def responses_url(
@@ -89,15 +88,7 @@ def responses_url(
     settings_openai: str | None,
 ) -> str:
     """OpenAI Responses API. Function tools plus reasoning for gpt-5.6 / gpt-6."""
-    return _join_api(
-        _provider_base(
-            provider,
-            ollama_root=ollama_root,
-            override_base=override_base,
-            settings_openai=settings_openai,
-        ),
-        "responses",
-    )
+    return _api_url(provider, "responses", ollama_root, override_base, settings_openai)
 
 
 def embeddings_url(
@@ -107,15 +98,7 @@ def embeddings_url(
     override_base: str | None,
     settings_openai: str | None,
 ) -> str:
-    return _join_api(
-        _provider_base(
-            provider,
-            ollama_root=ollama_root,
-            override_base=override_base,
-            settings_openai=settings_openai,
-        ),
-        "embeddings",
-    )
+    return _api_url(provider, "embeddings", ollama_root, override_base, settings_openai)
 
 
 def models_url(
@@ -125,15 +108,7 @@ def models_url(
     override_base: str | None,
     settings_openai: str | None,
 ) -> str:
-    return _join_api(
-        _provider_base(
-            provider,
-            ollama_root=ollama_root,
-            override_base=override_base,
-            settings_openai=settings_openai,
-        ),
-        "models",
-    )
+    return _api_url(provider, "models", ollama_root, override_base, settings_openai)
 
 
 def _own_root() -> str | None:

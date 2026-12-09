@@ -9,6 +9,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import type { NetworkListItem } from '@/modules/dashboard/model';
+import { DialogList } from '@/components/DialogList';
 
 export function DeleteDialog({
   items,
@@ -35,11 +36,11 @@ export function DeleteDialog({
           <DialogDescription>{t('networks.delete.body')}</DialogDescription>
         </DialogHeader>
         {deletable.length > 0 ? (
-          <ul className="list-disc space-y-1 pl-5 text-sm">
+          <DialogList label={t('networks.delete.title')}>
             {deletable.map((item) => (
               <li key={item.id}>{item.name}</li>
             ))}
-          </ul>
+          </DialogList>
         ) : (
           <p className="text-sm text-muted-foreground">{t('networks.delete.none')}</p>
         )}

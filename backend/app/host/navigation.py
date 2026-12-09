@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from urllib.parse import urlparse
 
-_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+from app.http.guard import LOOPBACK_HOSTS
 _guarded_ids: set[int] = set()
 
 
@@ -13,7 +13,7 @@ def is_allowed_url(url: str, port: int) -> bool:
     if parsed.scheme not in {"http", "https"}:
         return False
     host = (parsed.hostname or "").lower()
-    if host not in _LOOPBACK_HOSTS:
+    if host not in LOOPBACK_HOSTS:
         return False
     explicit = parsed.port
     if explicit is None or explicit == -1:

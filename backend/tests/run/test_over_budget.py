@@ -38,7 +38,7 @@ def _payloads(stored: dict, message: str) -> list[dict]:
 def test_reads_written_as_text_over_the_budget_get_a_new_decision(monkeypatch, api_env) -> None:
     executed: list[str] = []
 
-    def _execute(kind, *, config, args, secret=None):
+    def _execute(kind, *, config, args, secret=None, should_stop=None):
         executed.append(str(args.get("path")))
         return ExecuteResult(ok=True, result={"path": str(args.get("path")), "content": "x"})
 
@@ -92,7 +92,7 @@ def test_reads_written_as_text_over_the_budget_get_a_new_decision(monkeypatch, a
 def test_reading_the_same_files_again_and_again_still_stops(monkeypatch, api_env) -> None:
     """The new budget is no loophole: re-reading what was read counts as no progress."""
 
-    def _execute(kind, *, config, args, secret=None):
+    def _execute(kind, *, config, args, secret=None, should_stop=None):
         return ExecuteResult(ok=True, result={"path": str(args.get("path")), "content": "x"})
 
     monkeypatch.setattr("app.run.turn_runtime.tools_execute.execute_first_party", _execute)

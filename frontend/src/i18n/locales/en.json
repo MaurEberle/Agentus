@@ -97,7 +97,35 @@
       "loaded": "The model is loaded. It will be unloaded first."
     },
     "dialog": { "close": "Close", "cancel": "Cancel", "save": "Save" },
+    "table": {
+      "checking": "Checking the file …",
+      "title": "Needs the n-gram table",
+      "body": "This file lacks the n-gram table Qwen4 does not start without. Agentus downloads {{file}} ({{size}}) from {{repo}} as well and joins both.",
+      "source": {
+        "repo": "It is in the model's repository.",
+        "card": "The model card names this repository.",
+        "base": "It comes from a GGUF repository of the base model; its header fits the model."
+      },
+      "choose": "Choose a table",
+      "space": "The installation needs up to {{size}} of space, {{final}} afterwards. While running, the table ({{ram}}) sits in system memory, not on the GPU.",
+      "none": "This file lacks the n-gram table, and no table that fits was found. The model does not start without it.",
+      "plus": "+ {{size}} table",
+      "missingShort": "N-gram table missing",
+      "missing": "missing",
+      "row": "N-gram table",
+      "inRam": "{{size}}, in system memory",
+      "repair": {
+        "title": "Does not start: the n-gram table is missing",
+        "body": "The file holds the model without its table. Agentus downloads a table that fits and joins it with the installed model; the model itself is not downloaded again.",
+        "action": "Repair",
+        "busy": "Repair in progress",
+        "queued": "The repair is in the download list."
+      }
+    },
+    "repair": { "notNeeded": "The model already has its n-gram table. There is nothing to repair." },
     "hub": {
+      "parts": "This file comes in {{count}} parts. Ollama cannot load such models from Hugging Face.",
+      "noTag": "Ollama cannot load this file from Hugging Face: its name names no quantization, and at over 80 characters it is too long for a model name.",
       "search": "Search by name",
       "type": "Type",
       "size": "Size",
@@ -200,8 +228,28 @@
         "library": "This model comes from the Ollama library; its description is there:"
       }
     },
-    "pull": { "failed": "The download failed.", "invalid": "This model name cannot be downloaded." },
+    "pull": {
+      "failed": "The download failed.",
+      "invalid": "This model name cannot be downloaded.",
+      "tagMissing": "Hugging Face has no file under this name. Pick another quantization.",
+      "notLlamaCpp": "This file is built for another runtime, not for llama.cpp. Ollama cannot load it, so it is not downloaded.",
+      "tableMissing": "This Qwen4 model lacks its n-gram table, and the repository offers none as a second file. It cannot start without it, so it is not downloaded.",
+      "tableMismatch": "This table does not fit the model. Choose another one.",
+      "noSpace": "There is not enough space on the drive of the models.",
+      "companionInvalid": "The second file of this model does not fit it.",
+      "companionDownload": "The second file could not be downloaded.",
+      "companionShow": "Ollama did not find the downloaded model.",
+      "companionCreate": "Ollama could not register the joined model."
+    },
     "downloads": {
+      "phase": {
+        "model": "Model",
+        "companion": "Second file",
+        "merge": "Joining",
+        "create": "Registering in Ollama"
+      },
+      "companion": "With second file {{file}}",
+      "repair": "Repair: n-gram table {{file}}",
       "title": "Downloads",
       "pauseAll": "Pause downloads",
       "resumeAll": "Resume downloads",
@@ -1220,7 +1268,7 @@
         },
         "terminalUnrestricted": "Unrestricted",
         "terminalUnrestrictedHint": "PowerShell runs as the app user. The folder is only the start directory. No prompt during a run, and no elevation.",
-        "terminalHint": "Only the checked programs, without pipes or redirection. The folder is the start directory.",
+        "terminalHint": "Only the checked programs, without pipes or redirection. The folder is only the start directory, not a limit for the programs. git runs without hooks, aliases and git config.",
         "terminalTimeout": "Time limit per command (seconds, 5–600)",
         "zipHint": "Lists a ZIP in the root folder and extracts it there. Paths stay inside the folder.",
         "terminalPrograms": "Programs",
@@ -1230,6 +1278,8 @@
         "credentialUrlHint": "The credential is only sent to the scheme, host and port of the URL above, never to other addresses.",
         "terminalProgramPlaceholder": "Program name",
         "terminalProgramAdd": "Add",
+        "terminalCodeRisk": "With {{programs}}, code from files in the folder runs (scripts, package scripts). If the agent can write files there, this is as strong as the unrestricted mode.",
+        "terminalShellRisk": "With {{programs}}, the agent can run any command, as in the unrestricted mode.",
         "dateHint": "Shows the current time in an IANA time zone, default UTC. An instant can be shifted by days, hours, and minutes, including backwards. The gap between two instants comes back in seconds, hours, and days. Parts are the date, the clock time, and the weekday; Monday is 1. The same instant can be shown in another time zone.",
         "calculatorHint": "Evaluates an expression with + - * / // % ** and parentheses. The ** exponent must be at most 20. Constants are pi and e. Functions: sqrt, cbrt, abs, round, floor, ceil, min, max, log, ln, log10, exp, sin, cos, tan, factorial. log and ln are natural logarithms; log can take a base. sin, cos, and tan use radians. factorial only accepts integers from 0 to 20.",
         "searchProvider": "Provider",
@@ -2250,7 +2300,8 @@
         "missingContent": "content missing",
         "editMiss": "text to replace not found",
         "editAmbiguous": "text to replace occurs more than once",
-        "invalidText": "search text too long or on several lines"
+        "invalidText": "search text too long or on several lines",
+        "gitDir": "changes in the .git folder are not allowed"
       },
       "terminal": {
         "notFound": "program not found",
@@ -2262,7 +2313,10 @@
         "missingRoot": "no working folder set",
         "rootNotDir": "working folder does not exist",
         "inlineCode": "inline code not allowed",
-        "commandTooLong": "command too long"
+        "commandTooLong": "command too long",
+        "gitCommand": "git command not allowed",
+        "gitOption": "git option not allowed",
+        "cancelled": "cancelled by Stop"
       },
       "http": {
         "upstream": "server error",
@@ -2508,6 +2562,9 @@
       }
     },
     "runtime": {
+      "modelIncomplete": "A part of the model is missing (for example the second file of a Qwen4 model). Download it again in the hub.",
+      "modelNeedsTable": "The Qwen4 model lacks its n-gram table. Repair it under Models → Installed.",
+      "modelNeedsNewerRuntime": "This model needs a newer Ollama. Take over the installed version under Settings → Runtime.",
       "generationLimit": "Answer stopped at the time limit.",
       "rateLimited": "The provider is throttling requests (rate limit).",
       "timeout": "No progress from the model",
@@ -2530,6 +2587,9 @@
     }
   },
   "runtime": {
+    "modelIncomplete": "A part of the model is missing (for example the second file of a Qwen4 model). Download it again in the hub.",
+    "modelNeedsTable": "The Qwen4 model lacks its n-gram table. Repair it under Models → Installed.",
+    "modelNeedsNewerRuntime": "This model needs a newer Ollama. Take over the installed version under Settings → Runtime.",
     "embedUnsupported": "This model does not support embeddings.",
     "timeout": "The embedding request timed out.",
     "unreachable": "The embedding service is unreachable.",
@@ -2709,7 +2769,9 @@
     "risk": {
       "terminal": "“{{ref}}”: the unrestricted terminal runs any command.",
       "fileDelete": "“{{ref}}”: file access may delete files.",
-      "httpCredential": "“{{ref}}”: HTTP sends a credential to an address."
+      "httpCredential": "“{{ref}}”: HTTP sends a credential to an address.",
+      "terminalCode": "“{{ref}}”: With {{programs}}, code from files in the folder runs.",
+      "terminalShell": "“{{ref}}”: With {{programs}}, any command runs."
     },
     "failed": "The architect could not answer.",
     "notActive": "The session is not running. Start it first.",
@@ -2950,6 +3012,9 @@
     }
   },
   "markdown": {
+    "image": "image",
+    "imageLoad": "Load image: {{alt}} ({{host}})",
+    "imageWhy": "Images in model and agent text load only on a click: the address can carry data away. {{url}}",
     "callout": {
       "note": "Note",
       "tip": "Tip",

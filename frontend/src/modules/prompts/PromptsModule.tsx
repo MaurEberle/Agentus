@@ -53,6 +53,7 @@ import { unzipTextFiles } from '@/modules/prompts/unzip';
 import { TagsDialog } from '@/modules/networks/dialogs/TagsDialog';
 import { zipStore } from '@/modules/networks/model/zip';
 import { cn } from '@/lib/utils';
+import { DialogList } from '@/components/DialogList';
 
 const PANE_KEY = 'agentus.prompts.panes';
 const DETAIL_SHARE = 0.2;
@@ -711,13 +712,15 @@ function ImportPromptsDialog({
           {t('prompts.import.pick')}
         </Button>
         {files.length === 0 ? <p className="text-sm text-muted-foreground">{t('prompts.import.empty')}</p> : null}
-        <ul className="max-h-64 space-y-1 overflow-auto text-sm">
-          {files.map((file, index) => (
-            <li key={`${file.fileName}-${index}`} className={file.ok ? '' : 'text-destructive'}>
-              {file.ok ? file.draft?.name : t('prompts.import.unreadable', { name: file.fileName })}
-            </li>
-          ))}
-        </ul>
+        {files.length > 0 ? (
+          <DialogList bullets={false}>
+            {files.map((file, index) => (
+              <li key={`${file.fileName}-${index}`} className={file.ok ? '' : 'text-destructive'}>
+                {file.ok ? file.draft?.name : t('prompts.import.unreadable', { name: file.fileName })}
+              </li>
+            ))}
+          </DialogList>
+        ) : null}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>{t('prompts.dialog.cancel')}</Button>
           <Button type="button" disabled={busy || ready.length === 0} onClick={() => onImport(ready)}>

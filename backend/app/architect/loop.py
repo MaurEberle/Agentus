@@ -39,8 +39,6 @@ def _default_streamer(req: CompletionRequest, *, should_abort: Callable[[], bool
 
 
 _streamer: Streamer = _default_streamer
-# Extra tools of later packages (closing dialog, research, examples) register here.
-_extra_tools: list[Callable[[], list[ArchitectTool]]] = []
 
 
 def set_streamer(fn: Streamer | None) -> None:
@@ -48,20 +46,12 @@ def set_streamer(fn: Streamer | None) -> None:
     _streamer = fn or _default_streamer
 
 
-def register_tools(factory: Callable[[], list[ArchitectTool]]) -> None:
-    if factory not in _extra_tools:
-        _extra_tools.append(factory)
-
-
 def available_tools() -> list[ArchitectTool]:
     from app.architect.closing import closing_tools
     from app.architect.examples import example_tools
     from app.architect.research import research_tools
 
-    tools = base_tools() + closing_tools() + research_tools() + example_tools()
-    for factory in _extra_tools:
-        tools.extend(factory())
-    return tools
+    return base_tools() + closing_tools() + research_tools() + example_tools()
 
 
 def _clip(text: str) -> str:
@@ -115,16 +105,19 @@ def state_payload(row: store.ArchitectSessionRow) -> dict[str, Any]:
 
 def send(session_id: str, text: str, locale: str | None) -> Iterator[bytes]:
     """Run one user turn of the active session as SSE."""
-    active = sessions.active()
-    if active is None or active.session_id != session_id:
-        raise AppError("architect.notActive", status_code=409)
-    if active.generating:
-        raise AppError("architect.busy", status_code=409)
-    row = sessions.require(session_id)
     stripped = text.strip()
-    if not stripped:
-        raise AppError("architect.empty", status_code=400)
-    abort = sessions.set_generating(session_id, True)
+    # Check, read and mark as generating in one step: an edit saved in between was
+    # overwritten by the turn's later save (analysis 2026-12-07, E2).
+    with sessions.session_lock(session_id):
+        active = sessions.active()
+        if active is None or active.session_id != session_id:
+            raise AppError("architect.notActive", status_code=409)
+        if active.generating:
+            raise AppError("architect.busy", status_code=409)
+        row = sessions.require(session_id)
+        if not stripped:
+            raise AppError("architect.empty", status_code=400)
+        abort = sessions.set_generating(session_id, True)
     return _turn(row, stripped, locale, abort)
 
 
@@ -230,7 +223,7 @@ def _turn(row: store.ArchitectSessionRow, text: str, locale: str | None, abort) 
                 if answer.strip():
                     _finish(row, answer, tool_log)
                 else:
-                    store.save_session(row)
+                    store.save_session(row, columns=store.TURN_COLUMNS)
                 return
             if not calls or not offer_tools:
                 break
@@ -250,7 +243,7 @@ def _turn(row: store.ArchitectSessionRow, text: str, locale: str | None, abort) 
                 yield sse_event("tool", {"id": call.id, "status": "done" if result.ok else "failed", **line})
                 messages.append(ChatMessage(role="tool", tool_call_id=call.id, name=call.name, content=result.content))
                 if ctx.changed:
-                    store.save_session(row)
+                    store.save_session(row, columns=store.TURN_COLUMNS)
                     yield sse_event("state", state_payload(row))
             if abort.is_set():
                 _finish(row, answer, tool_log, aborted=True)
@@ -261,7 +254,7 @@ def _turn(row: store.ArchitectSessionRow, text: str, locale: str | None, abort) 
     except Exception:
         log.exception("architect turn failed")
         yield sse_event("error", {"messageKey": "architect.failed"})
-        store.save_session(row)
+        store.save_session(row, columns=store.TURN_COLUMNS)
     finally:
         sessions.set_generating(row.id, False)
 
@@ -279,5 +272,5 @@ def _finish(row: store.ArchitectSessionRow, answer: str, tool_log: list[dict[str
             )
         )
     row.updated_at = now
-    store.save_session(row)
+    store.save_session(row, columns=store.TURN_COLUMNS)
     return {"id": message_id, "role": "assistant", "content": text, "createdAt": now, "tools": tool_log}

@@ -67,7 +67,7 @@ def _with_terminal(doc: dict) -> dict:
 def _record_execute(monkeypatch) -> list[dict]:
     executed: list[dict] = []
 
-    def _execute(kind, *, config, args, secret=None):
+    def _execute(kind, *, config, args, secret=None, should_stop=None):
         del config, secret
         executed.append({"kind": kind, **dict(args or {})})
         return ExecuteResult(ok=True, result={"path": ".", "entries": []})
@@ -131,7 +131,7 @@ def test_looking_around_before_the_first_call_has_no_extra_limit(monkeypatch, ap
 def test_the_same_error_three_times_withdraws_the_tool(monkeypatch, api_env) -> None:
     executed: list[str] = []
 
-    def _execute(kind, *, config, args, secret=None):
+    def _execute(kind, *, config, args, secret=None, should_stop=None):
         del kind, config, secret
         executed.append(str(args.get("path")))
         return ExecuteResult(ok=False, error_key="tools.fileAccess.notFound")

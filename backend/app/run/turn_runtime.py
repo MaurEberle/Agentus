@@ -11,7 +11,6 @@ import logging
 import time
 
 from app.common.secrets import mask_content_obj, mask_obj
-from app.db.engine import utc_now
 from app.db.runs import upsert_step
 from app.db.vault import get as vault_get
 from app.mcp.payload import format_tool_result
@@ -32,7 +31,6 @@ from app.run.memory import (
 from app.run.models import ActivityDag, ActivityTokens, NodeLlmInfo, NodeRuntime, NodeTokens
 from app.run.orchestrate import salvage_tool_calls
 from app.run.sse import publish
-from app.runtime.completions import estimate_token_count
 from app.runtime.errors import RuntimeApiError
 from app.runtime.models import ChatMessage as LlmMessage
 from app.runtime.models import CompletionResult
@@ -393,6 +391,8 @@ def _dispatch_tool(
                         config=tool_node.data,
                         args=args,
                         secret=cred,
+                        # Stop ends a running terminal command (it waited up to its timeout before).
+                        should_stop=getattr(getattr(ctrl, "stop_event", None), "is_set", None),
                     )
                     tool_result = out.model_dump(by_alias=True)
                     if not out.ok and out.error_key:

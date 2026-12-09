@@ -120,7 +120,7 @@ def api_env(tmp_path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr("app.runtime.completions.complete_live", _complete)
     monkeypatch.setattr(
         "app.runtime.embeddings.embed",
-        lambda req: EmbedResult(
+        lambda req, **_kwargs: EmbedResult(
             vectors=[[1.0, 0.0] for _ in req.texts],
             dimension=2,
             model=req.model,

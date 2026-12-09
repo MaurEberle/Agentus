@@ -194,36 +194,37 @@ def get_session(session_id: str) -> dict[str, Any]:
 
 @router.patch("/architect/sessions/{session_id}")
 def patch_session(session_id: str, body: PatchBody) -> dict[str, Any]:
-    # A streaming turn holds the row and would overwrite the edit when it saves.
-    row = closing.idle_session(session_id)
-    if body.title is not None:
-        row.title = body.title.strip()[:120]
-    if body.brief is not None:
-        from app.architect.tools import BRIEF_FIELDS
+    # A streaming turn holds the row and would overwrite the edit when it saves; the row
+    # lock keeps two edits, or an edit and a starting turn, apart (analysis 2026-12-07, E2).
+    with closing.idle(session_id) as row:
+        if body.title is not None:
+            row.title = body.title.strip()[:120]
+        if body.brief is not None:
+            from app.architect.tools import BRIEF_FIELDS
 
-        row.brief = {
-            key: str(value).strip()[:1000]
-            for key, value in body.brief.items()
-            if key in BRIEF_FIELDS and str(value or "").strip()
-        }
-    if body.network is not None:
-        from app.architect.draft import empty_draft
+            row.brief = {
+                key: str(value).strip()[:1000]
+                for key, value in body.brief.items()
+                if key in BRIEF_FIELDS and str(value or "").strip()
+            }
+        if body.network is not None:
+            from app.architect.draft import empty_draft
 
-        draft = dict(row.draft) if row.draft else empty_draft()
-        if body.network.name is not None:
-            draft["name"] = body.network.name.strip()[:120]
-        if body.network.description is not None:
-            draft["description"] = body.network.description.strip()[:2000]
-        if body.network.tags is not None:
-            from app.architect.draft import clean_tags
+            draft = dict(row.draft) if row.draft else empty_draft()
+            if body.network.name is not None:
+                draft["name"] = body.network.name.strip()[:120]
+            if body.network.description is not None:
+                draft["description"] = body.network.description.strip()[:2000]
+            if body.network.tags is not None:
+                from app.architect.draft import clean_tags
 
-            draft["tags"] = clean_tags(body.network.tags)
-        # Before the first node a draft only carries the head; an empty head is no draft at all.
-        empty = not draft.get("nodes") and not draft.get("name") and not draft.get("description") and not draft.get("tags")
-        row.draft = None if empty else draft
-    if body.prompts:
-        row.draft = _with_prompts(row.draft, body.prompts)
-    store.save_session(row)
+                draft["tags"] = clean_tags(body.network.tags)
+            # Before the first node a draft only carries the head; an empty head is no draft at all.
+            empty = not draft.get("nodes") and not draft.get("name") and not draft.get("description") and not draft.get("tags")
+            row.draft = None if empty else draft
+        if body.prompts:
+            row.draft = _with_prompts(row.draft, body.prompts)
+        store.save_session(row)
     return _detail(row)
 
 
@@ -298,16 +299,16 @@ def post_abort(session_id: str) -> Response:
 @router.post("/architect/sessions/{session_id}/load")
 def post_load(session_id: str, body: LoadBody) -> dict[str, Any]:
     """E-6, E-10, E-12: read a network in, only on the user's click."""
-    row = closing.idle_session(session_id)
-    closing.load_into(row, body.network_id, body.purpose)
+    with closing.idle(session_id) as row:
+        closing.load_into(row, body.network_id, body.purpose)
     return _detail(row)
 
 
 @router.post("/architect/sessions/{session_id}/proposal/dismiss")
 def post_dismiss(session_id: str) -> dict[str, Any]:
-    row = closing.idle_session(session_id)
-    row.proposal = None
-    store.save_session(row)
+    with closing.idle(session_id) as row:
+        row.proposal = None
+        store.save_session(row)
     return _detail(row)
 
 
@@ -318,10 +319,10 @@ def get_closing(session_id: str, mode: str | None = None) -> dict[str, Any]:
 
 @router.post("/architect/sessions/{session_id}/apply")
 def post_apply(session_id: str, body: ApplyBody) -> dict[str, Any]:
-    row = closing.idle_session(session_id)
-    result = closing.apply(
-        row, mode=body.mode, set_active=body.set_active, prompts_to_library=body.prompts_to_library, force=body.force
-    )
+    with closing.idle(session_id) as row:
+        result = closing.apply(
+            row, mode=body.mode, set_active=body.set_active, prompts_to_library=body.prompts_to_library, force=body.force
+        )
     return {**result, "session": _detail(row)}
 
 

@@ -14,6 +14,7 @@ import { formatChatBody } from '@/modules/monitoring/model/logMessage';
 import type { ChatMessage, RunSnapshot } from '@/modules/monitoring/model/types';
 import { PreviousRunPicker } from '@/modules/monitoring/chat/PreviousRunPicker';
 import { useMonitoringStore } from '@/modules/monitoring/store';
+import { useChatWaiting } from '@/modules/monitoring/chat/chatWaiting';
 import type { ServiceStatus } from '@/store/session';
 
 export function NetworkChat({
@@ -36,9 +37,8 @@ export function NetworkChat({
   const setPendingChatFocus = useMonitoringStore((state) => state.setPendingChatFocus);
   const config = chatInputConfig(run.graph);
   const running = serviceStatus === 'running';
-  const waitingHuman =
-    running && Object.values(run.nodesRuntime).some((node) => node.waitReason === 'human');
-  const waitingInput = waitingHuman && messages.length === 0;
+  const waiting = useChatWaiting(run, serviceStatus);
+  const waitingInput = waiting === 'input';
   const hasOrchestrator = run.graph.nodes.some((node) => node.type === 'orchestrator');
   const lastContent = messages[messages.length - 1]?.content;
 
@@ -56,7 +56,16 @@ export function NetworkChat({
     setPendingChatFocus(false);
   }, [pendingFocus, setPendingChatFocus]);
 
-  const waitingReply = waitingHuman && messages.length > 0;
+  const waitingReply = waiting === 'reply';
+
+  // The run starts and waits for its first message: the cursor goes there, unless the
+  // user is typing somewhere else.
+  useEffect(() => {
+    if (!waitingInput) return;
+    const active = document.activeElement;
+    const typing = active instanceof HTMLElement && (active.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName));
+    if (!typing) inputRef.current?.focus({ preventScroll: true });
+  }, [waitingInput]);
 
   function onListScroll() {
     const el = listRef.current;

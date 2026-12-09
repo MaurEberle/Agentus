@@ -26,6 +26,7 @@ from app.llm.downloads import (
     resume_one,
     stop_one,
 )
+from app.llm.ple import TableCheck, table_check
 from app.llm.pull import pull_lines
 from app.llm.usage import model_usages
 from app.runtime.errors import raise_for_status
@@ -142,6 +143,12 @@ def get_hub_files(repo_id: Annotated[str, Query(alias="id")]) -> HubFilesRespons
 @router.get("/models/hub/card", response_model=HubCardResponse, response_model_exclude_none=True)
 def get_hub_card(repo_id: Annotated[str, Query(alias="id")]) -> HubCardResponse:
     return repo_card(repo_id)
+
+
+@router.get("/models/tables", response_model=TableCheck, response_model_exclude_none=True)
+def get_tables(model: str, installed: bool = False) -> TableCheck:
+    """Does the model need a Qwen4 n-gram table, and which files on the Hub fit it."""
+    return table_check(model, installed=installed)
 
 
 @router.get("/models/downloads", response_model=DownloadList, response_model_exclude_none=True)

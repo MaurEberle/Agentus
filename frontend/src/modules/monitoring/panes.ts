@@ -1,3 +1,5 @@
+import { loadStored, saveStored } from '@/lib/localStore';
+
 const STORAGE_KEY = 'agentus.monitoring.panes';
 
 export const PANE_MIN_H = 256;
@@ -40,21 +42,9 @@ export function normalizePanes(raw: Partial<MonitoringPanes> | null | undefined)
 }
 
 export function loadPanes(): MonitoringPanes {
-  if (typeof window === 'undefined') return { ...DEFAULT_PANES };
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_PANES };
-    return normalizePanes(JSON.parse(raw) as Partial<MonitoringPanes>);
-  } catch {
-    return { ...DEFAULT_PANES };
-  }
+  return loadStored(STORAGE_KEY, (raw) => (raw ? normalizePanes(raw as Partial<MonitoringPanes>) : { ...DEFAULT_PANES }));
 }
 
 export function savePanes(panes: MonitoringPanes): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(normalizePanes(panes)));
-  } catch {
-    /* quota */
-  }
+  saveStored(STORAGE_KEY, normalizePanes(panes));
 }

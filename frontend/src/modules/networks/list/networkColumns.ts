@@ -1,3 +1,5 @@
+import { loadStored, saveStored } from '@/lib/localStore';
+
 export type NetworkColumnId = 'name' | 'tags' | 'kind' | 'description' | 'status' | 'updated';
 
 const STORAGE_KEY = 'agentus.networks.listColumns';
@@ -65,23 +67,11 @@ export function normalizeNetworkColumns(raw: unknown): NetworkColumnLayout {
 }
 
 export function loadNetworkColumns(): NetworkColumnLayout {
-  if (typeof window === 'undefined') return normalizeNetworkColumns(null);
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return normalizeNetworkColumns(null);
-    return normalizeNetworkColumns(JSON.parse(raw) as unknown);
-  } catch {
-    return normalizeNetworkColumns(null);
-  }
+  return loadStored(STORAGE_KEY, normalizeNetworkColumns);
 }
 
 export function saveNetworkColumns(layout: NetworkColumnLayout): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(normalizeNetworkColumns(layout)));
-  } catch {
-    /* quota */
-  }
+  saveStored(STORAGE_KEY, normalizeNetworkColumns(layout));
 }
 
 export function columnMin(id: NetworkColumnId): number {

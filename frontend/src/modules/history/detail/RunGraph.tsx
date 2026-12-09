@@ -5,13 +5,12 @@ import {
   Controls,
   ReactFlow,
   ReactFlowProvider,
-  useReactFlow,
   type Edge,
   type Node,
 } from '@xyflow/react';
 import { useTheme } from 'next-themes';
 import { useTranslation } from 'react-i18next';
-import { Button } from '@/components/ui/button';
+import { FitViewButton } from '@/modules/monitoring/graph/FitViewButton';
 import { StatusNode, statusNodeSize, type StatusFlowNode } from '@/modules/monitoring/graph/StatusNode';
 import { useFitGraph } from '@/modules/monitoring/graph/useFitGraph';
 import type { GraphSnapshot, RunStep } from '@/modules/history/model/types';
@@ -21,23 +20,8 @@ import { asPortContext } from '@/modules/network/schema/ports';
 
 const nodeTypes = { status: StatusNode };
 
-function FitButton() {
-  const { t } = useTranslation();
-  const { fitView } = useReactFlow();
-  return (
-    <Button
-      type="button"
-      size="sm"
-      variant="outline"
-      className="absolute right-2 top-2 z-10"
-      onClick={() => void fitView({ padding: 0.2 })}
-    >
-      {t('history.graph.fit')}
-    </Button>
-  );
-}
-
 function Inner({ graph, steps }: { graph: GraphSnapshot; steps?: RunStep[] }) {
+  const { t } = useTranslation();
   const { resolvedTheme } = useTheme();
   const statusById = useMemo(() => {
     const map = new Map(steps?.map((step) => [step.nodeId, step]) ?? []);
@@ -104,7 +88,7 @@ function Inner({ graph, steps }: { graph: GraphSnapshot; steps?: RunStep[] }) {
 
   return (
     <div ref={paneRef} className="relative h-56">
-      <FitButton />
+      <FitViewButton label={t('history.graph.fit')} />
       <ReactFlow
         className="monitoring-flow h-full w-full"
         nodes={nodes}

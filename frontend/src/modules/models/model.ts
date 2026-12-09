@@ -30,6 +30,10 @@ export type InstalledModel = {
   tags: string[];
   /** Ollama has not reported the model yet: capabilities, kind and sizes are unknown, not absent. */
   infoMissing?: boolean;
+  /** Qwen4 n-gram table: the file lacks it, so the model does not start. */
+  needsTable?: boolean;
+  /** Weights of the n-gram table joined into the file; parameterSize counts without them. */
+  tableParameters?: number;
 };
 
 export type HubHit = {
@@ -54,6 +58,36 @@ export type QuantFile = {
   sizeBytes?: number;
   tag: string;
   installed: boolean;
+  /** A model split into numbered parts; Ollama cannot pull it. */
+  parts?: number;
+  /** False: no quant scheme in the name and the name too long for an Ollama tag, so it cannot be pulled. */
+  reachable?: boolean;
+};
+
+/** A file a model needs besides its GGUF (Qwen4 n-gram table, *.gguf_file). */
+export type CompanionFile = {
+  path: string;
+  filename: string;
+  sizeBytes?: number;
+};
+
+/** A file holding Qwen4's n-gram table, in the model's repo or another one. */
+export type TableFile = {
+  repo: string;
+  path: string;
+  filename: string;
+  sizeBytes?: number;
+  /** repo: the model's own; card: named in its model card; base: a GGUF repo of its base model. */
+  source: string;
+};
+
+/** Does a Qwen4 file need its n-gram table, and which files fit it. */
+export type TableCheck = {
+  needsTable?: boolean;
+  /** The file cannot be pulled or never loads (models.pull.*). */
+  problem?: string;
+  tables: TableFile[];
+  messageKey?: string;
 };
 
 export type HubFiles = {
@@ -81,6 +115,8 @@ export type HubFiles = {
   installable: boolean;
   reason?: string;
   quants: QuantFile[];
+  /** Downloaded with the model and joined into one file; empty for most repos. */
+  companions?: CompanionFile[];
   messageKey?: string;
 };
 
@@ -110,16 +146,15 @@ export type DownloadJob = {
   completed?: number;
   total?: number;
   rateBps?: number;
+  /** model (Ollama pull), companion (second file), merge (joining), create (registering). */
+  phase?: 'model' | 'companion' | 'merge' | 'create';
+  /** File name of the second file this download brings along. */
+  companion?: string;
+  /** Only the n-gram table for an installed model: nothing is pulled. */
+  repair?: boolean;
 };
 
 export type DownloadList = {
   paused: boolean;
   items: DownloadJob[];
-};
-
-export type PullEvent = {
-  status: string;
-  completed?: number;
-  total?: number;
-  messageKey?: string;
 };

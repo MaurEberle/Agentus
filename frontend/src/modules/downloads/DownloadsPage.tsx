@@ -174,12 +174,22 @@ function DownloadRow({
           {[
             item.publisher,
             t(`models.downloads.status.${item.status}`),
+            // A model with a second file runs through more steps than the pull.
+            item.status === 'running' && item.companion && item.phase ? t(`models.downloads.phase.${item.phase}`) : '',
             item.sizeBytes ? formatBytes(item.sizeBytes, locale) : '',
-            item.status === 'running' && percent != null ? `${percent} %` : '',
+            item.status === 'running' && percent != null && item.phase !== 'create' ? `${percent} %` : '',
             item.status === 'running' && item.rateBps ? `${formatBytes(item.rateBps, locale)}/s` : '',
           ].filter(Boolean).join(' · ')}
         </p>
-        {item.status === 'running' && percent != null ? (
+        {item.companion ? (
+          <p className="truncate text-xs text-muted-foreground" title={item.companion}>
+            {t(item.repair ? 'models.downloads.repair' : 'models.downloads.companion', { file: item.companion })}
+          </p>
+        ) : null}
+        {item.status === 'error' && item.errorKey ? (
+          <p className="text-xs text-destructive">{t(item.errorKey, { defaultValue: t('models.pull.failed') })}</p>
+        ) : null}
+        {item.status === 'running' && percent != null && item.phase !== 'create' ? (
           <div className="h-1 overflow-hidden rounded-full bg-muted">
             <div className="h-full bg-primary" style={{ width: `${percent}%` }} />
           </div>

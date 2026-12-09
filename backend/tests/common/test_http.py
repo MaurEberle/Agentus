@@ -41,3 +41,24 @@ def test_client_sends_user_agent() -> None:
 def test_client_ignores_follow_redirects_kwarg() -> None:
     with client(follow_redirects=True) as c:
         assert c.follow_redirects is False
+
+
+def test_clients_share_one_ssl_context(monkeypatch) -> None:
+    """Analysis 2026-12-07: each client built its own context, 0.45 s every time."""
+    import httpx
+
+    from app.common import http as http_mod
+
+    built: list[object] = []
+    real = httpx.create_ssl_context
+
+    def _create(*args, **kwargs):
+        built.append(1)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(http_mod, "_ssl_context", None)
+    monkeypatch.setattr(httpx, "create_ssl_context", _create)
+    for _ in range(3):
+        http_mod.client().close()
+    assert len(built) == 1
+
